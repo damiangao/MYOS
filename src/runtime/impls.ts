@@ -2,6 +2,10 @@
 export interface ImplContext {
   state: Record<string, unknown>;
   with: Record<string, unknown>;
+  /** 节点声明的档位（strong|weak|local）；未声明时用 recipe.harness.tier */
+  tier?: string;
+  /** 运行时上下文：模型集合、profile、home、cwd（agent 类 impl 需要） */
+  ctx?: unknown;
 }
 export interface Impl {
   name: string;

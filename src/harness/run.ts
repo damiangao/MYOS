@@ -88,6 +88,17 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
       const msgs: any[] = entry?.model ?? [];
       const last = msgs[msgs.length - 1] ?? {};
       answer = textOf(last.content);
+      // 空回答不能当成功：可能只有 reasoning、或被截断。
+      // 这类样本进评测会把「没输出」算成「部分满足」，污染分数。
+      if (!answer.trim()) {
+        status = 'failed';
+        emit({
+          type: 'node.failed',
+          node_id: 'turn-1',
+          payload: { reason: 'empty_answer', stop_reason: last.stopReason, output_tokens: last.usage?.output ?? 0 },
+        });
+        throw new EmptyAnswer();
+      }
       emit({
         type: 'node.succeeded',
         node_id: 'turn-1',
@@ -102,8 +113,10 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     }
     usage = await harness.usage(BACKGROUND_CONTEXT);
   } catch (e) {
-    status = 'failed';
-    emit({ type: 'node.failed', node_id: 'turn-1', payload: { error: (e as Error).message } });
+    if (!(e instanceof EmptyAnswer)) {
+      status = 'failed';
+      emit({ type: 'node.failed', node_id: 'turn-1', payload: { error: (e as Error).message } });
+    }
   } finally {
     emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
     await harness.close(BACKGROUND_CONTEXT);
@@ -111,6 +124,8 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
 
   return { run_id, correlation_id, events, status, answer, usage };
 }
+
+class EmptyAnswer extends Error {}
 
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;

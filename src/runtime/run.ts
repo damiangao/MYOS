@@ -18,7 +18,7 @@ export async function runRecipe(
   recipe: Recipe,
   input: State,
   store: EventStore,
-  opts: { correlationId?: string } = {},
+  opts: { correlationId?: string; runtime?: unknown } = {},
 ): Promise<RunResult> {
   const run_id = `r-${randomUUID().slice(0, 8)}`;
   const correlation = opts.correlationId ?? `c-${randomUUID().slice(0, 8)}`;
@@ -56,7 +56,7 @@ export async function runRecipe(
 
     const t0 = Date.now();
     try {
-      const out = await impl.run({ state, with: withResolved });
+      const out = await impl.run({ state, with: withResolved, tier: node.tier ?? (recipe.harness.tier as string | undefined), ctx: opts.runtime });
       calls += 1;
       // 约定：单输出 impl 返回 { out }，多输出 impl 返回与 outputs 同名的键
       const mapped: Record<string, unknown> =
