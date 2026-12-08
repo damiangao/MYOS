@@ -10,13 +10,15 @@ const base = (): Profile => YAML.parse(readFileSync(new URL('../../profiles/defa
 test('默认 profile 通过校验', () => {
   const p = base();
   assert.deepEqual(validateProfile(p), []);
-  assert.equal(resolveTier(p, 'strong').model, 'claude-opus-5');
+  assert.equal(resolveTier(p, 'strong').model, 'gpt-6.2-sol');
+  assert.equal(p.judge.model, 'claude-opus-5-5');
   assert.equal(resolveTier(p, 'weak').provider, 'deepseek');
 });
 
 test('judge 与 strong 同族时拒绝', () => {
   const p = base();
-  p.judge = { provider: 'new-api', model: 'claude-sonnet-5' };
+  // strong 是 gpt 系；把 judge 换成 gpt 系即同族
+  p.judge = { provider: 'nexus-codex', model: 'gpt-6.2-sol' };
   const problems = validateProfile(p);
   assert.ok(problems.some((x) => x.code === 'judge-family'), JSON.stringify(problems));
 });

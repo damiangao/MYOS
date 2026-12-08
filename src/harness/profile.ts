@@ -3,7 +3,16 @@ import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
 
 export type Tier = 'strong' | 'weak' | 'local';
-export interface ModelRef { provider: string; model: string }
+export interface ModelRef {
+  provider: string;
+  model: string;
+  /** 直连中转时使用；缺省表示用 pi-ai 内置 provider 的默认地址 */
+  baseUrl?: string;
+  /** 'anthropic' 走 /v1/messages；缺省或 'openai' 走 /v1/chat/completions */
+  protocol?: 'openai' | 'anthropic';
+  /** 密钥所在的环境变量名。密钥本身永不进仓库 */
+  apiKeyEnv?: string;
+}
 
 export interface Profile {
   profile: number;
