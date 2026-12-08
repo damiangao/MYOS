@@ -1,0 +1,129 @@
+/**
+ * MYOS harness（L2）的一次运行。
+ * 底座是 pi-durable：它负责 loop 与 checkpoint；我们负责策略与事件桥（spec/harness.md §2/§4）。
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { Harness, AssistantEntry } from '@earendil-works/pi-durable';
+import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import type { Models } from '@earendil-works/pi-ai';
+import { EventStore, type Event } from '../store/events.ts';
+import { buildRegistry, type HarnessPolicy } from './registry.ts';
+
+export interface HarnessRunOptions {
+  home: string;
+  cwd: string;
+  input: string;
+  /** `provider/modelId`，由 profile 的 tier 映射决定 */
+  model: { provider: string; modelId: string };
+  models: Models;
+  policy?: HarnessPolicy;
+  instructions?: string;
+  thinkingLevel?: 'off' | 'minimal' | 'low' | 'medium' | 'high';
+  timeoutMs?: number;
+}
+
+export interface HarnessRunResult {
+  run_id: string;
+  correlation_id: string;
+  events: Event[];
+  status: 'ok' | 'failed' | 'timeout';
+  answer: string;
+  usage: unknown;
+}
+
+export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResult> {
+  const store = new EventStore(o.home);
+  const run_id = `r-${randomUUID().slice(0, 8)}`;
+  const correlation_id = `c-${randomUUID().slice(0, 8)}`;
+  const events: Event[] = [];
+  const emit = (e: { type: Event['type']; node_id?: string; payload: Record<string, unknown> }) =>
+    events.push(store.append({ ...e, run_id, correlation_id }));
+
+  mkdirSync(join(o.home, 'harness'), { recursive: true });
+  const { registry, extensions, extensionNames } = buildRegistry(o.policy);
+
+  const harness = await Harness.open(
+    await openNodeSqliteStorage(join(o.home, 'harness', 'session.sqlite')),
+    { models: o.models, registry },
+    BACKGROUND_CONTEXT,
+  );
+  harness.resume();
+
+  emit({
+    type: 'run.started',
+    payload: {
+      via: 'harness', driver: 'myos-harness', cwd: o.cwd,
+      model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
+    },
+  });
+
+  let status: HarnessRunResult['status'] = 'ok';
+  let answer = '';
+  let usage: unknown = null;
+
+  try {
+    const conv = await harness.root(BACKGROUND_CONTEXT, {
+      agent: {
+        model: o.model,
+        extensions,
+        instructions: o.instructions,
+        thinkingLevel: o.thinkingLevel,
+      },
+    } as any);
+
+    emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
+
+    const submission = await conv.submit({ type: 'input', content: o.input }, BACKGROUND_CONTEXT);
+    const settled = (await withTimeout(submission.wait(BACKGROUND_CONTEXT), o.timeoutMs ?? 10 * 60 * 1000)) as any;
+
+    if (settled?.status !== 'done') {
+      status = settled?.status === 'timeout' ? 'timeout' : 'failed';
+      emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: settled?.reason ?? settled?.status ?? 'unknown' } });
+    } else {
+      const entry: any = await conv.commit((tx: any) => tx.entry(AssistantEntry, settled.answer), BACKGROUND_CONTEXT);
+      // pi.assistant entry 的形状：{ kind, model: [assistantMessage, ...] }
+      const msgs: any[] = entry?.model ?? [];
+      const last = msgs[msgs.length - 1] ?? {};
+      answer = textOf(last.content);
+      emit({
+        type: 'node.succeeded',
+        node_id: 'turn-1',
+        payload: {
+          output: answer.slice(0, 2000),
+          model: `${last.provider ?? ''}/${last.model ?? ''}`,
+          stop_reason: last.stopReason,
+          usage: last.usage ?? null,
+          turns: msgs.length,
+        },
+      });
+    }
+    usage = await harness.usage(BACKGROUND_CONTEXT);
+  } catch (e) {
+    status = 'failed';
+    emit({ type: 'node.failed', node_id: 'turn-1', payload: { error: (e as Error).message } });
+  } finally {
+    emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
+    await harness.close(BACKGROUND_CONTEXT);
+  }
+
+  return { run_id, correlation_id, events, status, answer, usage };
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.filter((b: any) => b?.type === 'text').map((b: any) => b.text).join('');
+  }
+  return '';
+}
+
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | { status: 'timeout' }> {
+  let t: NodeJS.Timeout;
+  const timeout = new Promise<{ status: 'timeout' }>((res) => { t = setTimeout(() => res({ status: 'timeout' }), ms); });
+  const r = await Promise.race([p, timeout]);
+  clearTimeout(t!);
+  return r as T;
+}
