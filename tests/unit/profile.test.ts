@@ -11,7 +11,8 @@ test('默认 profile 通过校验', () => {
   const p = base();
   assert.deepEqual(validateProfile(p), []);
   assert.equal(resolveTier(p, 'strong').model, 'gpt-6.2-sol');
-  assert.equal(p.judge.model, 'claude-opus-5-5');
+  assert.equal(p.judge.model, 'grok-4.7');
+  assert.equal(p.judge_calibrate?.model, 'claude-opus-5-5');
   assert.equal(resolveTier(p, 'weak').provider, 'deepseek');
 });
 

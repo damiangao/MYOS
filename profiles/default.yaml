@@ -21,6 +21,14 @@ tiers:
   local: null                          # 暂无本地端点；装了 Ollama 再填
 
 judge:
+  provider: nexus-grok
+  model: grok-4.7
+  protocol: openai
+  baseUrl: https://nexusacc.itssx.com/api/grok
+  apiKeyEnv: MYOS_NEXUS_KEY
+
+# 校准档：只在每代做一次 judge 可靠性校准，不参与日常打分（贵）
+judge_calibrate:
   provider: nexus-opus
   model: claude-opus-5-5
   protocol: anthropic

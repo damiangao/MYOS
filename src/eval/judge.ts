@@ -15,6 +15,8 @@ export interface JudgeResult {
   raw: string;
   ok: boolean;
   error?: string;
+  /** 本次打分的 token 用量，供预算记账（金额按 profile 价目表算） */
+  tokens?: number;
 }
 
 const VALUES: Verdict[] = ['met', 'partial', 'not_met', 'unknown'];
@@ -82,7 +84,7 @@ export async function judge(
       ? r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')
       : String(r.content ?? '');
     const out = parseJudgeOutput(raw, rubric, allowed);
-    return { ...out, raw };
+    return { ...out, raw, tokens: r?.usage?.totalTokens ?? 0 };
   } catch (e) {
     return { verdicts: {}, dropped: 0, raw: '', ok: false, error: (e as Error).message };
   }

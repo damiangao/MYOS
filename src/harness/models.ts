@@ -33,6 +33,7 @@ function allRefs(p: Profile): ModelRef[] {
     if (m) out.push(m);
   }
   out.push(p.judge);
+  if (p.judge_calibrate) out.push(p.judge_calibrate);
   return out;
 }
 

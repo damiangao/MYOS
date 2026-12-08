@@ -20,6 +20,8 @@ export interface Profile {
   device?: string;
   tiers: Record<Tier, ModelRef | null>;
   judge: ModelRef;
+  /** 可选：贵但更可靠的校准用 judge，不参与日常打分 */
+  judge_calibrate?: ModelRef;
 }
 
 /** 模型族：只用于「judge 与 agent 不得同族」这条检查，是启发式，不是权威分类 */
