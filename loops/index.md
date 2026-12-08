@@ -14,3 +14,5 @@
 | 0204 | recipe 驱动 harness | closed | 0 | 0 | ~35min |
 | 0205 | rubric 解析与打分 | closed | 0 | 0 | ~30min |
 | 0206 | judge 打分（证据校验） | closed | 0 | 0 | ~35min |
+| 0207 | 配对比较与三值判定 | closed | 0 | 0 | ~30min |
+| 0207 | 配对比较与三值判定 | closed | 0 | 0 | ~30min |
