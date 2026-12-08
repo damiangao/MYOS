@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- MYOS ----
+# 运行时数据（含敏感原文，绝不入库）
+.myos/
+*.sqlite
+*.sqlite-journal
+
+# 会话原文与一次性探索产物（含客户信息，只保留结论）
+experiments/**/raw/
+experiments/**/*.jsonl
+
+# 本地凭据
+.env
+.env.*
+profiles/local/
