@@ -65,7 +65,7 @@ export function mapPiStream(records: PiRec[]): { events: MappedEvent[]; usage: P
           seenUser = true;
           events.push({
             type: 'judgment.recorded',
-            payload: { kind, position: turn, text: String(m.content ?? '') },
+            payload: { kind, after_turn: Math.max(turn - 1, 0), text: String(m.content ?? '') },
           });
         } else if (m.role === 'assistant') {
           events.push({ type: 'node.started', node_id: `turn-${turn}`, payload: { turn } });

@@ -53,5 +53,5 @@ test('中途用户消息被标为 injection 并带位置', () => {
   const { events } = mapPiStream(withInjection as any);
   const inj = events.filter((e) => e.payload.kind === 'injection');
   assert.equal(inj.length, 1);
-  assert.equal(inj[0].payload.position, 1);
+  assert.equal(inj[0].payload.after_turn, 1, '插话发生在第 1 个节点之后');
 });
