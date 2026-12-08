@@ -45,6 +45,7 @@ export function mapPiStream(records: PiRec[]): { events: MappedEvent[]; usage: P
   const usages: PiUsage[] = [];
   let turn = 0;
   let settled = false;
+  let seenUser = false;
 
   for (const r of records) {
     switch (r.type) {
@@ -59,10 +60,12 @@ export function mapPiStream(records: PiRec[]): { events: MappedEvent[]; usage: P
       case 'message_start': {
         const m = r.message ?? {};
         if (m.role === 'user') {
-          // 首条是任务输入；之后的用户消息是中途插话
+          // 第一条用户消息是任务输入；之后的都是中途插话（与 turn 编号无关）
+          const kind = seenUser ? 'injection' : 'task_input';
+          seenUser = true;
           events.push({
             type: 'judgment.recorded',
-            payload: { kind: turn === 0 ? 'task_input' : 'injection', position: turn, text: String(m.content ?? '') },
+            payload: { kind, position: turn, text: String(m.content ?? '') },
           });
         } else if (m.role === 'assistant') {
           events.push({ type: 'node.started', node_id: `turn-${turn}`, payload: { turn } });
