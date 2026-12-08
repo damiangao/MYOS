@@ -18,5 +18,10 @@
     "spec:list": "node scripts/spec-list.mjs",
     "spec:verify": "node scripts/spec-verify.mjs",
     "check": "node --check src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "yaml": "^2.9.1"
   }
 }
