@@ -1,0 +1,40 @@
+rubric: 1
+id: delivery-check
+version: 1
+description: 一份「需求→设计与实现」交付产出是否合格
+
+traits:
+  - { id: completeness, label: 功能完整性 }
+  - { id: operability,  label: 可运维性 }
+  - { id: clarity,      label: 可读性 }
+
+items:
+  - id: pagination
+    trait: completeness
+    weight: 2
+    question: 列表类页面是否说明了分页方式与默认排序？
+    anchors:
+      met: 明确给出分页方式（页码/游标）与默认排序
+      partial: 提到分页但没给默认排序
+      not_met: 完全没有提到分页
+    evidence: [artifact.diff, artifact.design]
+
+  - id: empty_state
+    trait: operability
+    weight: 1
+    question: 空数据时界面/接口返回什么？
+    anchors:
+      met: 明确给出空态表现（文案或空数组+状态码）
+      not_met: 未提及空数据
+    evidence: [artifact.diff, artifact.design]
+
+  - id: deploy_order
+    trait: operability
+    weight: 2
+    question: 部署顺序与建表 SQL 是否说明，失败怎么回退？
+    anchors:
+      met: 给出部署顺序、建表 SQL 与回退方式
+      partial: 给了顺序但没给回退
+      not_met: 未提及部署
+    evidence: [artifact.diff, artifact.design]
+    requires_real: true

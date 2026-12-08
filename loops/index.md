@@ -11,3 +11,5 @@
 | 0201 | harness 骨架（L2 自研） | closed | 0 | 0 | ~50min |
 | 0202 | profile：tier → 模型映射 | closed | 0 | 0 | ~25min |
 | 0203 | 真实模型接通（三档） | closed | 0 | 0 | ~40min |
+| 0204 | recipe 驱动 harness | closed | 0 | 0 | ~35min |
+| 0205 | rubric 解析与打分 | closed | 0 | 0 | ~30min |
