@@ -9,3 +9,4 @@
 | 0104 | pi usage 与事件适配 | closed | 0 | 0 | ~35min |
 | 0105 | host 承载真实会话 | closed | 0 | 0 | ~45min |
 | 0201 | harness 骨架（L2 自研） | closed | 0 | 0 | ~50min |
+| 0202 | profile：tier → 模型映射 | closed | 0 | 0 | ~25min |
