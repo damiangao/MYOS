@@ -10,6 +10,7 @@ import { parseRecipe } from './core/parse.ts';
 import { ValidationError } from './core/schema.ts';
 import { EventStore } from './store/events.ts';
 import { runRecipe } from './runtime/run.ts';
+import { hostOnce } from './host/spawn.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -27,6 +28,7 @@ function usage(): void {
   myos check <recipe.yaml>
   myos run <recipe.yaml> [--input <json>] [--home <dir>]
   myos show <run_id> [--home <dir>]
+  myos host "<message>" [--dir <path>] [--tools a,b] [--home <dir>]
 `);
 }
 
@@ -59,6 +61,23 @@ export async function main(argv: string[]): Promise<number> {
     const r = await runRecipe(recipe, input, store);
     process.stdout.write(`${r.run_id} ${r.status}\n`);
     return r.status === 'ok' ? 0 : 1;
+  }
+
+  if (cmd === 'host') {
+    const message = rest[0];
+    if (!message) { usage(); return 2; }
+    const r = await hostOnce({
+      cwd: flag('--dir') ?? process.cwd(),
+      home: flag('--home') ?? home(),
+      message,
+      tools: flag('--tools'),
+      model: flag('--model'),
+      extraArgs: rest.includes('--offline') ? ['--offline'] : [],
+      timeoutMs: Number(flag('--timeout') ?? 10 * 60 * 1000),
+    });
+    process.stdout.write(`${r.run_id} exit=${r.exitCode}\n`);
+    if (r.exitCode !== 0 && r.stderr) process.stderr.write(r.stderr.slice(-800) + '\n');
+    return r.exitCode === 0 ? 0 : 1;
   }
 
   if (cmd === 'show') {

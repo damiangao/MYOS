@@ -6,3 +6,5 @@
 | 0101 | recipe 解析校验 | closed | 0 | 0 | ~40min |
 | 0102 | 事件存储 | closed | 0 | 0 | ~20min |
 | 0103 | 跑通一个 recipe | closed | 0 | 0 | ~40min |
+| 0104 | pi usage 与事件适配 | closed | 0 | 0 | ~35min |
+| 0105 | host 承载真实会话 | closed | 0 | 0 | ~45min |

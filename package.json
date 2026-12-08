@@ -11,10 +11,10 @@
     "myos": "src/cli.ts"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test 'spec/*.test.ts' 'tests/unit/*.test.ts'",
     "test:unit": "node --test tests/unit/*.test.ts",
     "test:spec": "node --test spec/*.test.ts",
-    "test:integration": "node --test tests/integration",
+    "test:integration": "node --test 'tests/integration/*.test.ts'",
     "spec:list": "node scripts/spec-list.mjs",
     "spec:verify": "node scripts/spec-verify.mjs",
     "check": "node --check src/cli.ts"
