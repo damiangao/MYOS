@@ -11,6 +11,19 @@ host **不实现** agent loop：不决定调哪个模型、不管理上下文、
 
 ---
 
+## 1.5 边界落在哪：AgentDriver
+
+```
+src/host/driver.ts          接口 + MappedEvent / TokenUsage 类型
+src/host/drivers/pi-cli.ts  唯一认识 pi 的文件（args、JSONL 切分、事件映射）
+src/host/spawn.ts           不认识任何具体 agent：只发 run.started / run.finished 并落盘
+```
+
+**换 agent = 新增一个 `drivers/<name>.ts`，其余零改动。**
+driver 返回的是**已映射成 MYOS 事件**的结果，不是原始记录——否则每种原始格式都会泄漏到 host 里，边界形同虚设。
+
+代价（必须承认）：现有 `mapPiStream` 仍在 `adapters/pi.ts`，它是 pi 专有的，随 driver 一起换。
+
 ## 2. 调用方式（已验证）
 
 ```bash
