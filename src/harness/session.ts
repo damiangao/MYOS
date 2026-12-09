@@ -20,6 +20,7 @@ import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
 import { currentSession, sessionDbPath } from './home.ts';
+import { configFromEnv, exportTraces } from '../telemetry/otlp.ts';
 
 export interface OpenSessionOptions {
   home: string;
@@ -202,6 +203,16 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
       const usage = await harness.usage(BACKGROUND_CONTEXT);
       emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
+
+      // 旁路导出：配了 OTEL 端点才发；失败只记一条 stderr 提示，绝不影响主流程
+      const otlp = configFromEnv();
+      if (otlp) {
+        const r = await exportTraces(events, otlp);
+        if (!r.ok && process.env.MYOS_OTEL_VERBOSE === '1') {
+          process.stderr.write(`[otel] 导出失败：${r.error}\n`);
+        }
+      }
+
       return { run_id, status, answer, events, usage };
     },
 

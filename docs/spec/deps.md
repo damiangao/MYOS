@@ -115,7 +115,7 @@ interface Judge {
 | 模型端点 | 一个 openai-compatible provider + tier 映射 | 不做重试/路由/降级链 |
 | judge | 一个 judge 实现 + α 观测 | 不做多 judge 交叉验证 |
 | OpenViking | `Memory` 接口 + 一个实现（recall/remember） | 不存资产、不做检索质量调优 |
-| 可观测 | 本地事件流 + `myos show` + 报告 | 不做 OTLP 导出（P2 再说） |
+| 可观测 | 本地事件流 + `myos show` + 报告 | ~~不做 OTLP 导出~~ → **已接**（`telemetry.md`，2026-12-09） |
 
 **注意**：可观测在第一代是**不接外部后端**的。理由：`myos show` + 代报告已经足够，而接后端会引入一个与"本地自足"相冲突的路径。先用本地视图把需求跑出来，再决定要不要导出。
 
