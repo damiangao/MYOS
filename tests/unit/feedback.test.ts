@@ -33,3 +33,39 @@ test('没有 run 时记为 unbound，不丢内容', () => {
   assert.equal(r.runId, 'unbound');
   assert.equal(readFeedback(home)[0].text, '场外想到的');
 });
+
+// --- review #1：两个 store 同时写，seq 不能撞号 ---
+test('两个 EventStore 交替写，seq 必须唯一递增', async () => {
+  const { EventStore } = await import('../../src/store/events.ts');
+  const { rebuildIndex } = await import('../../src/store/index.ts');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const home = mkdtempSync(join(tmpdir(), 'seq-'));
+  const tui = new EventStore(home);          // 长驻会话持有的那个
+  tui.append({ type: 'run.started', run_id: 'r-a', payload: {} });
+  addNote({ home, text: '这里少了分页' });    // 另一个进程/入口
+  tui.append({ type: 'run.finished', run_id: 'r-a', payload: {} });
+
+  const all = [...new EventStore(home).runs()].flatMap((r) => new EventStore(home).readRun(r));
+  const seqs = all.map((e) => e.seq);
+  assert.equal(new Set(seqs).size, seqs.length, `seq 撞号：${seqs.join(',')}`);
+  assert.deepEqual([...seqs].sort((a, b) => a - b), [1, 2, 3]);
+  assert.equal(rebuildIndex(home).count(), all.length, '重建索引后事件数变少 = 有事件被覆盖');
+});
+
+// --- review #2：最新 run 按时间，不按名字 ---
+test('latestRunId 按 mtime 而不是字典序', async () => {
+  const { EventStore } = await import('../../src/store/events.ts');
+  const { latestRunId } = await import('../../src/harness/feedback.ts');
+  const { mkdtempSync, utimesSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const home = mkdtempSync(join(tmpdir(), 'latest-'));
+  const s = new EventStore(home);
+  s.append({ type: 'run.started', run_id: 'r-f0000000', payload: {} });   // 名字最大
+  s.append({ type: 'run.started', run_id: 'r-10000000', payload: {} });   // 时间最新
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(join(home, 'events', 'r-f0000000.jsonl'), old, old);
+  assert.equal(latestRunId(home), 'r-10000000');
+});

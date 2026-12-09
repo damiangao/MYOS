@@ -9,7 +9,7 @@
  * 2. 必须绑定到具体 run 与产出（否则以后无法回溯「哪一版因何被否」）。
  * 3. 写入后立刻可查（`myos feedback`），否则等于没记。
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { EventStore } from '../store/events.ts';
 
@@ -23,12 +23,24 @@ export interface NoteOptions {
   kind?: 'verdict' | 'note';
 }
 
+/**
+ * 最近一次 run：**按文件修改时间**，不是按名字。
+ *
+ * run_id 是随机串（`r-` + 8 位 hex），`readdirSync` 的字典序与时间无关：
+ * 实测存在更新的 `r-10…` 时，旧实现返回 `r-f0…`，判断就绑到了错的运行上。
+ */
 export function latestRunId(home: string): string | undefined {
   const dir = join(home, 'events');
   if (!existsSync(dir)) return undefined;
-  const store = new EventStore(home);
-  const runs = store.runs();
-  return runs.length ? runs[runs.length - 1] : undefined;
+  let best: { id: string; mtime: number } | undefined;
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.jsonl')) continue;
+    try {
+      const m = statSync(join(dir, f)).mtimeMs;
+      if (!best || m > best.mtime) best = { id: f.replace(/\.jsonl$/, ''), mtime: m };
+    } catch { /* 文件刚被删掉 */ }
+  }
+  return best?.id;
 }
 
 /** 追加一条判断，返回事件与落点 */

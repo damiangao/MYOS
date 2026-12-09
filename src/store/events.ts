@@ -31,6 +31,23 @@ export class EventStore {
 
   private get seqFile() { return join(this.home, 'events', 'seq'); }
 
+  /**
+   * 取下一个 seq：**每次先看盘上的值**。
+   *
+   * 只在构造时读一次会让两个 store（TUI 会话 + `myos note`）各自从同一个数是加，
+   * 实测写出 `[1,2,2]` —— seq 是索引主键，撞号即丢事件。
+   */
+  private nextSeq(): number {
+    let onDisk = 0;
+    if (existsSync(this.seqFile)) {
+      onDisk = Number(readFileSync(this.seqFile, 'utf8').trim() || 0) || 0;
+    }
+    const n = Math.max(this.seq, onDisk) + 1;
+    this.seq = n;
+    writeFileSync(this.seqFile, String(n));
+    return n;
+  }
+
   private loadSeq(): number {
     if (existsSync(this.seqFile)) return Number(readFileSync(this.seqFile, 'utf8').trim() || 0);
     // 兜底：从已有 jsonl 重建（「索引可从原始重建」的同一条原则）
@@ -47,9 +64,8 @@ export class EventStore {
 
   /** 同步追加并 fsync，返回完整事件（durable 的最小实现） */
   append(e: Omit<Event, 'seq' | 'ts'> & { ts?: string }): Event {
-    const ev: Event = { ...e, seq: ++this.seq, ts: e.ts ?? new Date().toISOString() };
+    const ev: Event = { ...e, seq: this.nextSeq(), ts: e.ts ?? new Date().toISOString() };
     appendFileSync(join(this.home, 'events', `${e.run_id}.jsonl`), JSON.stringify(ev) + '\n');
-    writeFileSync(this.seqFile, String(this.seq));
     return ev;
   }
 

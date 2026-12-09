@@ -257,7 +257,11 @@ export async function main(argv: string[]): Promise<number> {
 
     const reopen = async (index: number) => {
       await session.close();
-      session = await openSession({ home: projHome, cwd, models, index, model: activeModel });
+      // --approve / --no-approve 必须一起带过来：否则 /reload 一次就把项目扩展卸掉了
+      session = await openSession({
+        home: projHome, cwd, models, index, model: activeModel,
+        approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'),
+      });
       homeMod.setCurrentSession(projHome, index);
       first = true;   // 新会话重新召回一次记忆
     };

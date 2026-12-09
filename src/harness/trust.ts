@@ -38,11 +38,31 @@ function readTrust(home?: string): Record<string, { granted: boolean }> {
   try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; }
 }
 
-/** 从 cwd 向上找带项目级 skills 的目录 */
+/**
+ * 祖先链（由深到浅），**不含 homedir 及以上**。
+ *
+ * 为什么必须截断在 homedir：`~/.claude/skills`、`~/.agents/skills` 是**用户级**资源，
+ * 不是项目资源。不截断时，任何 `~` 下的目录都会被判定为「有受保护资源」，
+ * 于是默认拒绝 → 项目扩展永不加载，`/trust` 也存不到能查到的地方（实测存到 ~/.claude，查不到）。
+ */
+function ancestors(cwd: string): string[] {
+  const home = resolve(homedir());
+  const out: string[] = [];
+  let dir = resolve(cwd);
+  for (let i = 0; i < 12; i++) {
+    if (dir === home) break;
+    out.push(dir);
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return out;
+}
+
+/** 从 cwd 向上找带项目级 skills / 扩展的目录 */
 export function findProtected(cwd: string): { dirs: string[]; saveDir?: string } {
   const dirs: string[] = [];
-  let dir = resolve(cwd);
-  for (let i = 0; i < 8; i++) {
+  for (const dir of ancestors(cwd)) {
     for (const rel of ['skills', '.claude/skills', '.agents/skills', '.myos/extensions']) {
       const p = join(dir, rel);
       if (!existsSync(p) || !statSync(p).isDirectory()) continue;
@@ -51,11 +71,13 @@ export function findProtected(cwd: string): { dirs: string[]; saveDir?: string }
       );
       if (hasThing) dirs.push(p);
     }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
   }
-  return { dirs, saveDir: dirs.length ? dirname(dirs[0]) : undefined };
+  // 决定要存到「能查到它的那个祖先」：查找时是从 cwd 往上走，
+  // 所以必须是 cwd 自身或其祖先。`<proj>/.myos/extensions` 的保存点是 `<proj>`，不是 `<proj>/.myos`。
+  const saveDir = dirs.length
+    ? ancestors(cwd).find((a) => dirs.some((p) => p === a || p.startsWith(a + '/')))
+    : undefined;
+  return { dirs, saveDir };
 }
 
 export function resolveTrust(
@@ -70,14 +92,10 @@ export function resolveTrust(
 
   if (hasProtected) {
     const saved = readTrust(opts.home);
-    // 最近的祖先目录优先
-    let dir = resolve(cwd);
-    for (let i = 0; i < 8; i++) {
+    // 最近的祖先目录优先（同样不含 homedir：用户级目录的决定不该管到项目）
+    for (const dir of ancestors(cwd)) {
       const hit = saved[dir];
       if (hit) return { granted: Boolean(hit.granted), source: 'saved', hasProtected, protectedPaths: dirs, savedFor: dir, saveDir };
-      const parent = dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
     }
   }
   return { granted: false, source: 'default', hasProtected, protectedPaths: dirs, saveDir };

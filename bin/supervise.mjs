@@ -58,6 +58,28 @@ function selfCheck(root) {
   return { ok: false, detail: ((r.stdout ?? '') + (r.stderr ?? '')).slice(-1200) };
 }
 
+/** 工作区有没有未提交改动（含未跟踪文件） */
+function isDirty(root) {
+  const r = git(root, ['status', '--porcelain']);
+  return r.ok && r.out.length > 0;
+}
+
+/**
+ * 把坏掉的自改**整体隔离**（`git stash -u`）：包含新建文件，且可逆。
+ *
+ * 为什么不是 checkout lastGood：agent 自改的代码通常还没提交，那时 HEAD === lastGood，
+ * 「回滚到 lastGood」等于什么都不做——而这是最常见的崩溃场景。
+ * `git diff` 保存现场也漏掉新建文件，所以连现场都留不全。
+ */
+function quarantine(root) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const msg = `myos-broken-${stamp}`;
+  const r = git(root, ['stash', 'push', '-u', '-m', msg]);
+  if (!r.ok) return { ok: false, detail: r.err || 'git stash 失败' };
+  log(`已隔离未提交改动：git stash（${msg}）。恢复：git stash pop`);
+  return { ok: true, message: msg };
+}
+
 function saveScene(root) {
   try {
     mkdirSync(PATCH_DIR, { recursive: true });
@@ -130,6 +152,18 @@ async function main() {
 
   log(`异常退出 code=${code}，运行 ${(ranMs / 1000).toFixed(1)}s`);
   const patch = saveScene(root);
+
+  // 顺序：先隔离未提交的改动（最常见），再谈按 commit 回滚
+  if (isDirty(root)) {
+    const q = quarantine(root);
+    if (q.ok) {
+      process.stderr.write(`已把坏掉的自改 stash 起来（${q.message}），现在回到 ${cur ?? '当前提交'} 的干净状态。\n`);
+      process.stderr.write(`确认无用就丢弃：git -C ${root} stash drop；还要看：git -C ${root} stash list\n`);
+      return 1;
+    }
+    log(`隔离失败：${q.detail}`);
+  }
+
   if (state.lastGood && cur && state.lastGood !== cur) {
     rollback(root, state.lastGood);
     log(`已回滚到 ${state.lastGood}。现场补丁：${patch ?? '无'}`);
@@ -143,7 +177,7 @@ async function main() {
 }
 
 // 被 import 时只导出函数（便于单测），被直接执行时才跑主流程
-export { selfCheck, saveScene, rollback, head, isGit };
+export { selfCheck, saveScene, rollback, head, isGit, isDirty, quarantine };
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
   process.exit(await main());
 }

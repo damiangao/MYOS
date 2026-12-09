@@ -21,6 +21,30 @@ export interface HarnessPolicy {
   trustProjectSkills?: boolean;
 }
 
+/**
+ * 默认拦截规则（正则源码）。没有沙箱时这是唯一一道防线，所以逐段匹配：
+ * 整串匹配时 `git -C . push` 会漏（中间有参数），`cat deploy.md` 会误伤（子串）。
+ */
+export const DEFAULT_DENY_SHELL = [
+  // 只认 git 的 push 子命令位置：`git -C . push`、`git -c k=v push`；
+  // 不认 `git commit -m "push button"`（那是提交信息里带 push）
+  '\\bgit(\\s+-(C|c)\\s+\\S+)*\\s+push\\b',
+  '\\bgit\\s+reset\\s+--hard\\b',
+  '\\bgit\\s+clean\\s+-[a-z]*f',
+  '\\brm\\s+-[a-zA-Z]*[rR][a-zA-Z]*\\s+(/|~|\\$HOME|\\*)',
+  '\\b(npm|yarn|pnpm)\\s+(run\\s+)?deploy\\b',
+  '\\bterraform\\s+apply\\b',
+  '\\bkubectl\\s+(apply|delete)\\b',
+];
+
+const segmentsOf = (cmd: string) => cmd.split(/\n|&&|\|\||;|\|/).map((s) => s.trim()).filter(Boolean);
+
+/** 命中返回那条规则，否则 undefined。按 shell 分隔符逐段判定。 */
+export function checkDeny(cmd: string, deny: RegExp[]): RegExp | undefined {
+  for (const seg of segmentsOf(cmd)) for (const r of deny) if (r.test(seg)) return r;
+  return undefined;
+}
+
 const ALL_TOOLS = (cwd?: string) => [
   createReadTool(), createWriteTool(), createEditTool(), createBashTool(),
   // 对照 pi 的搜索三件套（2026-12-09）：没有它们模型只能用 bash 拼 grep -r
@@ -37,8 +61,7 @@ export async function buildRegistry(policy: HarnessPolicy = {}): Promise<{
   const tools = ALL_TOOLS(policy.cwd).filter((t) => !allow || allow.has(t.name));
 
   // 权限：默认只有一条硬规则——shell 里不许出现对外副作用的命令（effects.md §5）
-  const deny = (policy.denyShell ?? ['\\bgit\\s+push\\b', '\\bgit\\s+reset\\s+--hard\\b', '\\b(rm\\s+-rf\\s+/)\\b', '\\bdeploy\\b'])
-    .map((p) => new RegExp(p));
+  const deny = (policy.denyShell ?? DEFAULT_DENY_SHELL).map((p) => new RegExp(p));
 
   // skills：清单进系统提示（便宜），正文靠 skill 工具按需取（渐进披露）
   const all = policy.cwd ? discoverSkills(policy.cwd) : [];
@@ -60,7 +83,7 @@ export async function buildRegistry(policy: HarnessPolicy = {}): Promise<{
         beforeTool: (call: any) => {
           if (call?.name !== 'bash') return undefined;
           const cmd = String(call?.arguments?.command ?? '');
-          const hit = deny.find((r) => r.test(cmd));
+          const hit = checkDeny(cmd, deny);
           return hit ? { block: `命令被权限规则拦截（${hit.source}）` } : undefined;
         },
       }),

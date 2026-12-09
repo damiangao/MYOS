@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error .mjs 无类型声明
-import { rollback, head, isGit, saveScene } from '../../bin/supervise.mjs';
+import { rollback, head, isGit, saveScene, isDirty, quarantine } from '../../bin/supervise.mjs';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -49,4 +49,28 @@ test('现场保存成 patch，不丢改动', () => {
 test('isGit 能识别仓库', () => {
   assert.equal(isGit(repo()), true);
   assert.equal(isGit(mkdtempSync(join(tmpdir(), 'nogit-'))), false);
+});
+
+// --- review #6：自改未提交时崩溃，必须隔离工作区（最常见场景） ---
+test('未提交的改动能被隔离：新建文件也算，且可逆', () => {
+  const d = repo();
+  writeFileSync(join(d, 'src', 'a.js'), 'export const v = 2; // 坏的改动\n');
+  writeFileSync(join(d, 'src', 'new.js'), 'export const n = 1;\n');   // 未跟踪文件
+  assert.equal(isDirty(d), true);
+
+  const q = quarantine(d);
+  assert.equal(q.ok, true);
+  assert.equal(isDirty(d), false, '隔离后工作区应为干净');
+  assert.equal(readFileSync(join(d, 'src', 'a.js'), 'utf8').includes('v = 1'), true);
+  assert.equal(existsSync(join(d, 'src', 'new.js')), false, '未跟踪文件也应被 stash 走');
+
+  // 可逆：stash 里能拿回来
+  assert.match(git(d, 'stash', 'list'), /myos-broken-/);
+  git(d, 'stash', 'pop');
+  assert.equal(readFileSync(join(d, 'src', 'a.js'), 'utf8').includes('v = 2'), true);
+});
+
+test('干净工作区不会被误判为脏', () => {
+  const d = repo();
+  assert.equal(isDirty(d), false);
 });
