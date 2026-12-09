@@ -34,6 +34,8 @@ function usage(): void {
   myos run <recipe.yaml> [--input <json>] [--home <dir>]
   myos show <run_id> [--home <dir>]
   myos ls                        列出各项目的最近一次会话
+  myos note \"<一句话>\"              记一条判断（绑定到最近一次运行）
+  myos feedback                  看已记下的判断
   myos state [--write]           查看 / 更新 STATE.md 的机器段
   myos coverage [--days N]       覆盖率（MYOS 活跃时长 / 总活跃时长）
   myos chat "<message>" [--driver pi-cli] [--dir <path>] [--tools a,b] [--home <dir>]
@@ -158,6 +160,29 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+  if (cmd === 'note') {
+    const text = rest.filter((x) => !x.startsWith('--')).join(' ').trim();
+    if (!text) { process.stderr.write('用法：myos note "这里少了分页"\n'); return 2; }
+    const [{ projectHome }, { addNote }] = await Promise.all([
+      import('./harness/home.ts'), import('./harness/feedback.ts'),
+    ]);
+    const cwd = flag('--dir') ?? process.cwd();
+    const r = addNote({ home: flag('--home') ?? projectHome(cwd), text, runId: flag('--run'), excerpt: flag('--excerpt') });
+    process.stdout.write(`已记下 → ${r.runId}\n`);
+    return 0;
+  }
+
+  if (cmd === 'feedback') {
+    const [{ projectHome }, { readFeedback }] = await Promise.all([
+      import('./harness/home.ts'), import('./harness/feedback.ts'),
+    ]);
+    const cwd = flag('--dir') ?? process.cwd();
+    const rows = readFeedback(flag('--home') ?? projectHome(cwd), Number(flag('--limit') ?? 20));
+    if (!rows.length) { process.stdout.write('还没有记过判断\n'); return 0; }
+    for (const r of rows) process.stdout.write(`${r.ts.slice(0, 16)}  ${r.run_id}  [${r.status}]  ${r.text}\n`);
+    return 0;
+  }
+
   if (cmd === 'state') {
     const [{ projectHome }, st, gen] = await Promise.all([
       import('./harness/home.ts'), import('./harness/state.ts'), import('./harness/stategen.ts'),
@@ -246,12 +271,12 @@ export async function main(argv: string[]): Promise<number> {
 
     if (rest.includes('--plain')) {
       const { startPlain } = await import('./tui/plain.ts');
-      await startPlain({ title, ask: askFn, onExit: async () => { await session.close(); } });
+      await startPlain({ title, home: projHome, ask: askFn, onExit: async () => { await session.close(); } });
       return 0;
     }
 
     startChatTui({
-      title,
+      title, home: projHome,
       ask: askFn,
       onExit: async () => { await session.close(); },
     });

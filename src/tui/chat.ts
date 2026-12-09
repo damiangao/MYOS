@@ -8,10 +8,13 @@
  */
 import { Container, Editor, Markdown, ProcessTerminal, Text, TuiMainScreen, matchesKey, Loader } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
+import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
 
 export interface ChatTuiOptions {
   title: string;
+  /** 判断写到哪个项目 home */
+  home: string;
   /** 处理一句话，返回最终答案；onProgress 用于增量输出 */
   ask: (text: string, onProgress: (delta: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => void | Promise<void>;
@@ -71,6 +74,11 @@ export function startChatTui(opt: ChatTuiOptions): void {
         exit: async () => { await opt.onExit?.(); tui.stop(); process.exit(0); },
         state: () => out.addChild(new Text(dim('（STATE.md 机器段：用 `myos state` 查看）'))),
         help: () => out.addChild(new Text(HELP)),
+        note: (text) => {
+          if (!text) { out.addChild(new Text(dim('用法：/note 这里少了分页'))); return; }
+          const r = addNote({ home: opt.home, text });
+          out.addChild(new Text(dim(`已记下（run=${r.runId}）`)));
+        },
       });
       if (handled) return;
     }

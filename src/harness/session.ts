@@ -183,18 +183,20 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       try {
         const page: any = await conv.entries({ order: 'descending' } as any, 30, undefined, BACKGROUND_CONTEXT);
         const items: any[] = page?.items ?? page?.entries ?? [];
-        const names: string[] = [];
+        const calls: { name: string; args: string }[] = [];
         for (const it of items) {
           const msgs = it?.value?.model ?? it?.model ?? [];
           for (const m of (Array.isArray(msgs) ? msgs : [])) {
             for (const b of (Array.isArray(m?.content) ? m.content : [])) {
-              if (b?.type === 'toolCall' && b?.name) names.push(String(b.name));
+              if (b?.type === 'toolCall' && b?.name) {
+                calls.push({ name: String(b.name), args: JSON.stringify(b.arguments ?? {}).slice(0, 500) });
+              }
             }
           }
         }
         const emitted = new Set(events.filter((e) => e.type === 'tool.called').map((e) => (e.payload as any).name));
-        for (const n of [...new Set(names)].reverse()) {
-          if (!emitted.has(n)) emit({ type: 'tool.called', payload: { name: n, source: 'transcript' } });
+        for (const c of [...calls].reverse()) {
+          if (!emitted.has(c.name)) emit({ type: 'tool.called', payload: { name: c.name, args: c.args, source: 'transcript' } });
         }
       } catch { /* 读不到转写不影响主流程 */ }
 

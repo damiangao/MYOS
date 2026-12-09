@@ -2,8 +2,12 @@
 import { createInterface } from 'node:readline';
 import { handleSlash, HELP } from './commands.ts';
 
+import { addNote } from '../harness/feedback.ts';
+
 export interface PlainOptions {
   title: string;
+  /** 判断写到哪个项目 home */
+  home: string;
   ask: (text: string, onDelta: (d: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => Promise<void> | void;
 }
@@ -26,6 +30,11 @@ export async function startPlain(o: PlainOptions): Promise<void> {
         exit: async () => { process.exit(0); },
         state: () => process.stdout.write('（用 `myos state` 查看，或 /init 让 agent 维护）\n'),
         help: () => process.stdout.write(HELP + '\n'),
+        note: (text) => {
+          if (!text) { process.stdout.write('用法：/note 这里少了分页\n'); return; }
+          const r = addNote({ home: o.home, text });
+          process.stdout.write(`已记下（run=${r.runId}）\n`);
+        },
       });
       if (handled) continue;
       const r = await o.ask(text, (d) => { acc += d; process.stdout.write(d); }, ctl.signal);

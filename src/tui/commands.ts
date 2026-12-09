@@ -23,20 +23,23 @@ export interface SlashContext {
   exit: () => Promise<void>;
   state: () => void;
   help: () => void;
+  note: (text: string) => void;
 }
 
 export const HELP = `命令：
-  /init    让 agent 读仓库并写 AGENTS.md（不覆盖已有内容）
-  /state   看 STATE.md 的机器段（最近运行）
-  /exit    退出
+  /note <一句话>   记下判断（「这不对」）——绑定到最近一次运行，原文不改
+  /init            让 agent 读仓库并写 AGENTS.md（不覆盖已有内容）
+  /state           看 STATE.md 的机器段（最近运行）
+  /exit            退出
 其它输入直接发给模型。`;
 
 /** 返回 true 表示已处理，不要再发给模型 */
 export async function handleSlash(input: string, c: SlashContext): Promise<boolean> {
   const t = input.trim();
   if (!t.startsWith('/')) return false;
-  const [cmd] = t.slice(1).split(/\s+/);
+  const [cmd, ...rest] = t.slice(1).split(/\s+/);
   switch (cmd) {
+    case 'note': c.note(rest.join(' ').trim()); return true;
     case 'init': await c.ask(INIT_PROMPT); return true;
     case 'state': c.state(); return true;
     case 'exit':
