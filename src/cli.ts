@@ -69,6 +69,7 @@ export async function main(argv: string[]): Promise<number> {
     const driverName = flag('--driver');
 
     // 默认：MYOS 自己的 harness（主线）；--driver 则驱动外部 agent（对照组）
+    let streamed = '';
     if (!driverName) {
       // 懒加载：harness 会把 pi-durable / pi-ai 整包拖进来，静态 import 会让 --version 从 20ms 涨到 260ms
       const [{ runInHarness }, { loadProfile }, { buildModels }] = await Promise.all([
@@ -84,8 +85,16 @@ export async function main(argv: string[]): Promise<number> {
         input: message,
         model: { provider: ref.provider, modelId: ref.model },
         models: buildModels(profile),
+        onProgress: (p) => {
+          if (p.kind === 'text') { streamed += p.text; process.stdout.write(p.text); }
+          else if (p.kind === 'tool') process.stdout.write(`\n[tool] ${p.name}\n`);
+        },
       });
-      process.stdout.write(`${r.run_id} ${r.status}\n${r.answer}\n`);
+      // watch 的增量是节流的，末尾可能落后于已提交的答案：只补差量，不重复打印
+      if (!streamed) process.stdout.write(r.answer);
+      else if (r.answer.startsWith(streamed)) process.stdout.write(r.answer.slice(streamed.length));
+      else if (r.answer !== streamed) process.stdout.write('\n' + r.answer);
+      process.stdout.write(`\n${r.run_id} ${r.status}\n`);
       return r.status === 'ok' ? 0 : 1;
     }
 

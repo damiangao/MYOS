@@ -21,3 +21,4 @@
 | 0210 | 基础能力：工具/多轮/权限 | closed | 0 | 0 | ~40min |
 | 0211 | collab 立场（spec） | closed | 0 | 0 | ~20min |
 | 0212 | workspace：只读 AGENTS.md | closed | 0 | 0 | ~20min |
+| 0214 | 流式输出（进度可见） | closed | 0 | 0 | ~25min |

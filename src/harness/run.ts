@@ -13,6 +13,7 @@ import type { Models } from '@earendil-works/pi-ai';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { loadContext, renderContext } from './workspace.ts';
+import { watchProgress, type Progress } from './stream.ts';
 
 export interface HarnessRunOptions {
   home: string;
@@ -25,6 +26,8 @@ export interface HarnessRunOptions {
   instructions?: string;
   thinkingLevel?: 'off' | 'minimal' | 'low' | 'medium' | 'high';
   timeoutMs?: number;
+  /** 进度回调：有它才挂 watch（无回调时不产生额外开销） */
+  onProgress?: (p: Progress) => void;
 }
 
 export interface HarnessRunResult {
@@ -91,6 +94,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
 
     emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
 
+    const stopWatch = o.onProgress ? await watchProgress(conv, BACKGROUND_CONTEXT, o.onProgress) : null;
     const submission = await conv.submit({ type: 'input', content: o.input }, BACKGROUND_CONTEXT);
     const settled = (await withTimeout(submission.wait(BACKGROUND_CONTEXT), o.timeoutMs ?? 10 * 60 * 1000)) as any;
 
@@ -126,6 +130,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
         },
       });
     }
+    if (stopWatch) await stopWatch();
     usage = await harness.usage(BACKGROUND_CONTEXT);
   } catch (e) {
     if (!(e instanceof EmptyAnswer)) {
