@@ -28,7 +28,9 @@ test('harness 跑一次并落事件', async () => {
 
   assert.equal(r.status, 'ok');
   const types = r.events.map((e) => e.type);
-  assert.deepEqual(types, ['run.started', 'node.started', 'node.succeeded', 'run.finished']);
+  // task_input 事件是 2026-12-09 新增的（myos ls 依赖它显示「上次在做什么」）
+  assert.deepEqual(types, ['run.started', 'judgment.recorded', 'node.started', 'node.succeeded', 'run.finished']);
+  assert.equal((r.events[1].payload as any).kind, 'task_input');
   assert.match(r.answer, /faux/);
   const ok = r.events.find((e) => e.type === 'node.succeeded')!;
   assert.ok((ok.payload as any).usage, 'node.succeeded 必须带 usage');
