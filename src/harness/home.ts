@@ -54,7 +54,7 @@ export function bumpSession(home: string): number {
   return next;
 }
 
-export function sessionDbPath(home: string, index: number): string {
+export function sessionDbPath(home: string, index: number | string): string {
   return join(home, 'harness', `session-${index}.sqlite`);
 }
 

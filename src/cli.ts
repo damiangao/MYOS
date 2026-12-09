@@ -23,6 +23,11 @@ export function defaultProfilePath(): string {
   return join(here, '..', 'profiles', 'default.yaml');
 }
 
+/** 节点档位 → 具体模型（启动前检查用；解析不到返回 undefined） */
+function resolveTierName(profile: { tiers: Record<string, { provider: string; model: string } | null> }, tier: string) {
+  return profile.tiers[tier] ?? undefined;
+}
+
 export function home(): string {
   return process.env.MYOS_HOME ?? join(process.env.HOME ?? '.', '.myos');
 }
@@ -70,8 +75,33 @@ export async function main(argv: string[]): Promise<number> {
     if (!file) { usage(); return 2; }
     const recipe = parseRecipe(readFileSync(resolve(file), 'utf8'), file);
     const input = flag('--input') ? JSON.parse(readFileSync(resolve(flag('--input')!), 'utf8')) : {};
-    const store = new EventStore(flag('--home') ?? home());
-    const r = await runRecipe(recipe, input, store);
+
+    // 注册 agent 节点实现（`agent.session@1`）并给出运行时上下文。
+    // 不注册的话，recipe 里任何 agent 节点都会报 missing_impl——这正是 review #7。
+    const [{ loadProfile }, { buildModels, explainUnavailable }, homeMod] = await Promise.all([
+      import('./harness/profile.ts'), import('./harness/models.ts'), import('./harness/home.ts'),
+    ]);
+    await import('./runtime/agent-impl.ts');
+    const profile = loadProfile(defaultProfilePath());
+    const models = buildModels(profile);
+    const cwd = flag('--dir') ?? process.cwd();
+    // 默认写当前项目的 home，与 `myos ls` / `myos show` 一致（不然「列得出、打不开」）
+    const runHome = flag('--home') ?? homeMod.projectHome(cwd);
+    const store = new EventStore(runHome);
+    const runtime = { models, profile, home: runHome, cwd };
+    const usedAgent = recipe.nodes.some((n) => n.uses.startsWith('agent.'));
+    if (usedAgent) {
+      const missing = recipe.nodes
+        .filter((n) => n.uses.startsWith('agent.'))
+        .map((n) => resolveTierName(profile, n.tier ?? recipe.harness.tier ?? 'weak'))
+        .filter((ref) => ref && !models.getModel(ref.provider, ref.model));
+      if (missing.length) {
+        const why = explainUnavailable(models, missing[0]!.provider) ?? '未注册';
+        process.stderr.write(`recipe 需要模型 ${missing[0]!.provider}/${missing[0]!.model}，但不可用：${why}\n`);
+        return 3;
+      }
+    }
+    const r = await runRecipe(recipe, input, store, { runtime });
     process.stdout.write(`${r.run_id} ${r.status}\n`);
     return r.status === 'ok' ? 0 : 1;
   }
@@ -217,9 +247,19 @@ export async function main(argv: string[]): Promise<number> {
   if (cmd === 'show') {
     const id = rest[0];
     if (!id) { usage(); return 2; }
-    const store = new EventStore(flag('--home') ?? home());
-    const events = store.readRun(id);
+    const homeMod = await import('./harness/home.ts');
+    const cwd = flag('--dir') ?? process.cwd();
+    // 默认查当前项目：`myos ls` 列出来的 run 都在项目目录下，
+    // 查全局 ~/.myos 会「列出了却打不开」（review #9）。找不到再遍历所有项目。
+    const candidates = [flag('--home') ?? homeMod.projectHome(cwd), home(), ...homeMod.listProjects().map((p) => p.home)];
+    let events = [] as ReturnType<EventStore['readRun']>;
+    let found = '';
+    for (const h of candidates) {
+      const ev = new EventStore(h).readRun(id);
+      if (ev.length) { events = ev; found = h; break; }
+    }
     if (!events.length) { process.stderr.write(`没有这个 run: ${id}\n`); return 3; }
+    if (flag('--home') === undefined) process.stderr.write(`${found}\n`);
     for (const e of events) {
       process.stdout.write(`${String(e.seq).padStart(4, '0')} ${e.type.padEnd(18)} ${e.node_id ?? ''}\n`);
     }

@@ -34,6 +34,8 @@ export interface HarnessRunResult {
 export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResult> {
   const s = await openSession({
     home: o.home, cwd: o.cwd, model: o.model, models: o.models,
+    // 一次性运行写自己的库：否则 recipe 节点会追加进 TUI 当前会话的对话里
+    index: 'runs',
     instructions: o.instructions, policy: o.policy, compaction: o.compaction,
   });
   try {

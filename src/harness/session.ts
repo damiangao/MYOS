@@ -31,8 +31,9 @@ export interface OpenSessionOptions {
   instructions?: string;
   policy?: HarnessPolicy;
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
-  /** 用哪个会话库文件（默认 currentSession） */
-  index?: number;
+  /** 用哪个会话库文件（默认 currentSession）。
+   *  传 'runs' 表示「一次性运行专用库」——不污染 TUI 的聊天会话。 */
+  index?: number | string;
   /** 项目信任覆盖（--approve / --no-approve）；省略时按 trust.json 或默认拒绝 */
   approve?: boolean;
   noApprove?: boolean;
@@ -55,7 +56,7 @@ export interface AskResult {
 
 export interface HarnessSession {
   /** 这个会话对应的库文件序号 */
-  readonly index: number;
+  readonly index: number | string;
   ask(input: string, o?: AskOptions): Promise<AskResult>;
   /** 会话内换模型/思考等级（pi 的 /model /thinking） */
   configure(change: { model?: { provider: string; modelId: string }; thinkingLevel?: string }): Promise<void>;
@@ -104,6 +105,8 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     agent: { model: o.model, extensions, instructions: o.instructions } as any,
   });
 
+  let pendingExport: Promise<unknown> | null = null;
+
   return {
     index,
     async configure(change) {
@@ -150,6 +153,13 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       };
       // 始终挂 watch：工具调用是可观测性的一部分，与是否有进度回调无关
       const stopWatch = await watchProgress(conv, BACKGROUND_CONTEXT, onProgress);
+
+      // 本轮之前的最新条目：扫描时到这里就停，否则会把上一轮的工具算到这一轮
+      let sinceId: string | undefined;
+      try {
+        const before: any = await conv.entries({ order: 'descending' } as any, 1, undefined, BACKGROUND_CONTEXT);
+        sinceId = (before?.items ?? before?.entries ?? [])[0]?.id;
+      } catch { /* 取不到就退回原行为 */ }
 
       let status: AskResult['status'] = 'ok';
       let answer = '';
@@ -205,6 +215,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         const items: any[] = page?.items ?? page?.entries ?? [];
         const calls: { name: string; args: string }[] = [];
         for (const it of items) {
+          if (sinceId && it?.id === sinceId) break;   // 到本轮边界，停
           const msgs = it?.value?.model ?? it?.model ?? [];
           for (const m of (Array.isArray(msgs) ? msgs : [])) {
             for (const b of (Array.isArray(m?.content) ? m.content : [])) {
@@ -226,16 +237,20 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       // 旁路导出：配了 OTEL 端点才发；失败只记一条 stderr 提示，绝不影响主流程
       const otlp = configFromEnv();
       if (otlp) {
-        const r = await exportTraces(events, otlp);
-        if (!r.ok && process.env.MYOS_OTEL_VERBOSE === '1') {
-          process.stderr.write(`[otel] 导出失败：${r.error}\n`);
-        }
+        // 不 await：端点慢时会白等一个超时（默认 3s/轮）。close 时再等它收尾。
+        pendingExport = exportTraces(events, otlp).catch((e) => ({ ok: false, error: String(e) })) as Promise<any>;
+        void pendingExport.then((r) => {
+          if (r && r.ok === false && process.env.MYOS_OTEL_VERBOSE === '1') {
+            process.stderr.write(`[otel] 导出失败：${r.error}\n`);
+          }
+        });
       }
 
       return { run_id, status, answer, events, usage };
     },
 
     async close() {
+      if (pendingExport) await pendingExport.catch(() => {});
       await harness.close(BACKGROUND_CONTEXT);
     },
   };
