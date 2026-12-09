@@ -54,6 +54,21 @@ Workspace 约定业界已收敛，MYOS **只读不造**：
 
 `.myos/` 只放运行时数据（events / sessions / blobs），**不放配置**。
 
+**项目级 home（2026-12-08 新增）**：chat 的会话按 cwd 分目录，不是一个全局库。
+
+```
+~/.myos/projects/<slug(cwd)>/
+├── events/<run>.jsonl       本次项目的运行事件
+├── harness/
+│   ├── current              当前会话序号
+│   └── session-<n>.sqlite   一个会话一个库文件
+└── pi/                      对照组（pi CLI）的会话目录
+```
+
+- `myos chat` 默认续当前会话；`--new` 递增序号开新会话（新库文件）。
+- `myos ls` 列出各项目的最近一次运行。
+- **为什么不共用一个会话库**：A 项目的上下文会污染 B 项目，而且 `ls` 无从分组。
+
 依据：AGENTS.md 在 22,854 个热门仓库里占 26.3%、最热那批 59.6%；SKILL.md 自 2025-10 起为各主流 agent 通用；MCP 的 `mcpServers` 键为 Claude Code / VS Code / Copilot 共用。
 
 **为什么放家目录而不是仓库里**：事件流里会有大量敏感原文（需求、客户细节、密钥片段）。放仓库里，一次误 `git add` 就漏了。项目内的 `.myos/` 只用于测试。

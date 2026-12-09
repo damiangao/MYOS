@@ -28,6 +28,7 @@ function usage(): void {
   myos check <recipe.yaml>
   myos run <recipe.yaml> [--input <json>] [--home <dir>]
   myos show <run_id> [--home <dir>]
+  myos ls                        列出各项目的最近一次会话
   myos chat "<message>" [--driver pi-cli] [--dir <path>] [--tools a,b] [--home <dir>]
 `);
 }
@@ -72,10 +73,13 @@ export async function main(argv: string[]): Promise<number> {
     let streamed = '';
     if (!driverName) {
       // 懒加载：harness 会把 pi-durable / pi-ai 整包拖进来，静态 import 会让 --version 从 20ms 涨到 260ms
-      const [{ runInHarness }, { loadProfile }, { buildModels }, { OpenVikingMemory }] = await Promise.all([
+      const [{ runInHarness }, { loadProfile }, { buildModels }, { OpenVikingMemory }, home] = await Promise.all([
         import('./harness/run.ts'), import('./harness/profile.ts'),
-        import('./harness/models.ts'), import('./harness/memory.ts'),
+        import('./harness/models.ts'), import('./harness/memory.ts'), import('./harness/home.ts'),
       ]);
+      const cwd = flag('--dir') ?? process.cwd();
+      const projHome = flag('--home') ?? home.projectHome(cwd);
+      if (rest.includes('--new')) home.bumpSession(projHome);
       const profile = loadProfile(flag('--profile') ?? 'profiles/default.yaml');
       const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
       const ref = profile.tiers[tier];
@@ -89,8 +93,8 @@ export async function main(argv: string[]): Promise<number> {
 
       const r = await runInHarness({
         signal: abortCtl.signal,
-        home: flag('--home') ?? home(),
-        cwd: flag('--dir') ?? process.cwd(),
+        home: projHome,
+        cwd,
         input: message,
         model: { provider: ref.provider, modelId: ref.model },
         models: buildModels(profile),
@@ -121,6 +125,16 @@ export async function main(argv: string[]): Promise<number> {
     process.stdout.write(`${r.run_id} exit=${r.exitCode}\n`);
     if (r.exitCode !== 0 && r.stderr) process.stderr.write(r.stderr.slice(-800) + '\n');
     return r.exitCode === 0 ? 0 : 1;
+  }
+
+  if (cmd === 'ls') {
+    const { listProjects } = await import('./harness/home.ts');
+    const rows = listProjects();
+    if (!rows.length) { process.stdout.write('还没有任何项目会话\n'); return 0; }
+    for (const r of rows) {
+      process.stdout.write(`${r.slug}\n  runs=${r.runs}  last=${r.lastRun?.ts ?? '-'}  ${r.lastRun?.status ?? '-'}  ${r.lastRun?.input ?? ''}\n`);
+    }
+    return 0;
   }
 
   if (cmd === 'show') {

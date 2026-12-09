@@ -13,6 +13,7 @@ import type { Models } from '@earendil-works/pi-ai';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { loadContext, renderContext } from './workspace.ts';
+import { currentSession, sessionDbPath } from './home.ts';
 import { watchProgress, type Progress } from './stream.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
 
@@ -65,7 +66,8 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
   const { registry, extensions, extensionNames } = buildRegistry(policy);
 
   const harness = await Harness.open(
-    await openNodeSqliteStorage(join(o.home, 'harness', 'session.sqlite')),
+    // 一个会话 = 一个 sqlite 文件；`myos chat --new` 递增序号即可开新会话
+    await openNodeSqliteStorage(sessionDbPath(o.home, currentSession(o.home))),
     {
       models: o.models,
       registry,
@@ -100,6 +102,9 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
       } : { on: false },
     },
   });
+
+  // 记下这次的任务输入：`myos ls` 靠它显示"这个项目上次在做什么"
+  emit({ type: 'judgment.recorded', payload: { kind: 'task_input', text: o.input.slice(0, 2000) } });
 
   let status: HarnessRunResult['status'] = 'ok';
   let aborted = false;
