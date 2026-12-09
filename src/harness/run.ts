@@ -12,6 +12,7 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import type { Models } from '@earendil-works/pi-ai';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
+import { loadContext, renderContext } from './workspace.ts';
 
 export interface HarnessRunOptions {
   home: string;
@@ -44,7 +45,14 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     events.push(store.append({ ...e, run_id, correlation_id }));
 
   mkdirSync(join(o.home, 'harness'), { recursive: true });
-  const { registry, extensions, extensionNames } = buildRegistry(o.policy);
+  // 项目约定（AGENTS.md / CLAUDE.md）始终注入，属于 harness 策略的一部分
+  const ctxFile = loadContext(o.cwd);
+  const projectRules = renderContext(ctxFile);
+  const policy: HarnessPolicy = {
+    ...o.policy,
+    rules: [projectRules, o.policy?.rules ?? ''].filter(Boolean).join('\n\n'),
+  };
+  const { registry, extensions, extensionNames } = buildRegistry(policy);
 
   const harness = await Harness.open(
     await openNodeSqliteStorage(join(o.home, 'harness', 'session.sqlite')),
@@ -63,6 +71,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     payload: {
       via: 'harness', driver: 'myos-harness', cwd: o.cwd,
       model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
+      context_file: ctxFile?.path, context_bytes: ctxFile?.bytes,
     },
   });
 

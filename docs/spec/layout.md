@@ -42,6 +42,20 @@ experiments/   一次性探索（如 01-trace-mining）
   reports/<cycle_id>.md     代报告
 ```
 
+### 2.1 不自造 workspace 格式（2026-12-08 定）
+
+Workspace 约定业界已收敛，MYOS **只读不造**：
+
+| 文件 | 读自哪 | 用途 |
+|---|---|---|
+| `AGENTS.md` | cwd 向上找；退 `CLAUDE.md` | 项目长期指令，注入系统提示 |
+| `skills/*/SKILL.md` | 项目与用户两级 | 做法（四类 Recipe 之一） |
+| `.mcp.json` / `mcp.json` | 工作区根，顶层 `mcpServers` | 工具来源 |
+
+`.myos/` 只放运行时数据（events / sessions / blobs），**不放配置**。
+
+依据：AGENTS.md 在 22,854 个热门仓库里占 26.3%、最热那批 59.6%；SKILL.md 自 2025-10 起为各主流 agent 通用；MCP 的 `mcpServers` 键为 Claude Code / VS Code / Copilot 共用。
+
 **为什么放家目录而不是仓库里**：事件流里会有大量敏感原文（需求、客户细节、密钥片段）。放仓库里，一次误 `git add` 就漏了。项目内的 `.myos/` 只用于测试。
 
 ---
