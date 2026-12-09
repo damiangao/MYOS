@@ -19,3 +19,4 @@
 | 0208 | 端到端验证（两臂 × 10 case） | closed | 0 | 0 | ~90min |
 | 0209 | host → chat / agent 改名 | closed | 0 | 0 | ~25min |
 | 0210 | 基础能力：工具/多轮/权限 | closed | 0 | 0 | ~40min |
+| 0211 | collab 立场（spec） | closed | 0 | 0 | ~20min |
