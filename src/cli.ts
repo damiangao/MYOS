@@ -29,6 +29,7 @@ function usage(): void {
   myos run <recipe.yaml> [--input <json>] [--home <dir>]
   myos show <run_id> [--home <dir>]
   myos ls                        列出各项目的最近一次会话
+  myos state [--write]           查看 / 更新 STATE.md 的机器段
   myos chat "<message>" [--driver pi-cli] [--dir <path>] [--tools a,b] [--home <dir>]
 `);
 }
@@ -125,6 +126,27 @@ export async function main(argv: string[]): Promise<number> {
     process.stdout.write(`${r.run_id} exit=${r.exitCode}\n`);
     if (r.exitCode !== 0 && r.stderr) process.stderr.write(r.stderr.slice(-800) + '\n');
     return r.exitCode === 0 ? 0 : 1;
+  }
+
+  if (cmd === 'state') {
+    const [{ projectHome }, st, gen] = await Promise.all([
+      import('./harness/home.ts'), import('./harness/state.ts'), import('./harness/stategen.ts'),
+    ]);
+    const cwd = flag('--dir') ?? process.cwd();
+    const home = flag('--home') ?? projectHome(cwd);
+    const body = gen.renderAutoBlock(home, Number(flag('--limit') ?? 5));
+    if (rest.includes('--write')) {
+      st.writeAutoBlock(join(cwd, 'STATE.md'), body);
+      process.stdout.write(`已更新 ${join(cwd, 'STATE.md')} 的机器段\n`);
+    } else {
+      process.stdout.write(body + '\n');
+    }
+    const s = st.readState(cwd);
+    if (s?.overLimit) {
+      process.stderr.write(`STATE.md 有 ${s.lines} 行，超过上限 ${st.MAX_LINES} 行——请压缩或删掉久远历史\n`);
+      return 1;
+    }
+    return 0;
   }
 
   if (cmd === 'ls') {

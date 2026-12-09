@@ -14,6 +14,7 @@ import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { discoverSkills } from './skills.ts';
+import { readState, renderState } from './state.ts';
 import { currentSession, sessionDbPath } from './home.ts';
 import { watchProgress, type Progress } from './stream.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
@@ -89,7 +90,9 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
 
   // 记忆召回只做一次：开场决定这次对话的上下文，不进系统提示（会毁 prompt cache）
   const recall = o.memory ? await o.memory.recall(o.input) : null;
-  const prefix = recall ? renderRecall(recall) : '';
+  // STATE.md 每轮都可能变，进会话前缀而不进系统提示（否则毁 prompt cache）
+  const state = readState(o.cwd);
+  const prefix = (state ? renderState(state) : '') + (recall ? renderRecall(recall) : '');
 
   emit({
     type: 'run.started',
@@ -97,6 +100,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
       via: 'harness', driver: 'myos-harness', cwd: o.cwd,
       model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
       context_file: ctxFile?.path, context_bytes: ctxFile?.bytes,
+      state_file: state ? { path: state.path, lines: state.lines, over_limit: state.overLimit } : null,
       skills: policy.cwd ? discoverSkills(policy.cwd).length : 0,
       memory: recall ? {
         on: true, provider: o.memory?.name, entries: recall.entries.length,

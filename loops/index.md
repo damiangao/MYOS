@@ -28,3 +28,4 @@
 | 0218 | 上下文压缩（配置+可见性） | closed | 0 | 0 | ~25min |
 | 0219 | 会话隔离与恢复 | closed | 0 | 0 | ~25min |
 | 0220 | Skills（渐进披露） | closed | 0 | 0 | ~35min |
+| 0221 | STATE.md 近期状态 | closed | 0 | 0 | ~25min |

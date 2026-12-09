@@ -1,0 +1,31 @@
+# STATE
+
+> 上限 300 行（spec/state.md）。超了必须压缩或删掉久远历史——上限就是压缩触发器。
+
+## 目标（人写）
+
+第一代：把「探索 → 固化 → 演进」这条链跑通。当前卡在**固化**——recipe 能跑，但还不能从轨迹里造出来。
+
+## 进行中（人写）
+
+- [x] 基础能力：工具 / 多轮 / 权限 / 流式 / 中断 / 会话隔离 / skills / 记忆召回
+- [x] 测量链：rubric → judge（α 0.89）→ 配对比较（三值判定）
+- [ ] 固化：从 ≥3 条轨迹归纳主路径（process discovery）
+- [ ] 覆盖率统计（`myos ls` 有了，但没按天算）
+- [ ] MCP（用量最低，计划接现成）
+
+## 已知坑（人写）
+
+- pi-durable 的 `extensions`/`tools` 要传**对象**不是名字，传名字报 `non-JSON undefined`
+- assistant 内容在 `entry.model[0]`，不在 `entry.content`；`settled.answer` 是草稿 id
+- 内置 provider 的 key 必须走 `createModels({credentials})`，否则 usage 恒 0 且 status failed
+- 并发不能共享同一个 sqlite（每个 run 独立 home）
+- Node 类型剥离不支持构造函数参数属性
+- `--version` 静态 import harness 会让启动从 20ms 涨到 260ms（必须懒加载）
+
+## 最近运行（机器生成，勿手改）
+
+<!-- myos:auto:start -->
+最近 1 次运行：
+- 2026-12-09 05:56:15  ok        r-21113010  一句话：MYOS 现在能干什么
+<!-- myos:auto:end -->
