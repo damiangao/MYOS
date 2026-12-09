@@ -21,6 +21,8 @@ export interface HarnessRunOptions {
   memory?: MemoryProvider;
   signal?: AbortSignal;
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
+  /** 项目信任覆盖（等同 --approve） */
+  approve?: boolean;
 }
 
 export interface HarnessRunResult {
@@ -41,7 +43,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     //   上一次运行的内容会泄漏进下一次（实测第二次 chat 记得第一次的数字）
     // 与 `pi -p` 一致：一次性运行就是一个新会话。转写保留在盘上，供以后做轨迹。
     index: `run-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`,
-    instructions: o.instructions, policy: o.policy, compaction: o.compaction,
+    instructions: o.instructions, policy: o.policy, compaction: o.compaction, approve: o.approve,
   });
   try {
     const r = await s.ask(o.input, { onProgress: o.onProgress, memory: o.memory, signal: o.signal });

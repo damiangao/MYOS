@@ -10,7 +10,7 @@
 |---|---|---|
 | `myos`（无参数） | **进交互式 TUI**（长驻会话，多轮） | 收 / 发指令 / 看输出 |
 | `myos --plain` | 无 TUI 的长驻 REPL（管道、远程、调试） | 同上 |
-| `myos chat "<消息>"` | 用 MYOS harness 跑一次（默认）；`--driver pi-cli` 走对照组 | 收 / 发指令 / 看输出 |
+| `myos chat "<消息>"` | 用 MYOS harness 跑一次（默认）；`--driver pi-cli` 走对照组。**每次是一个新会话**，不继承上一次（与 `pi -p` 一致）；要多轮用 `myos` | 收 / 发指令 / 看输出 |
 | `myos ls` | 列项目与会话状态（含盲区报告） | 看 |
 | `myos show <run>` | 看一次运行的事件、产物、成本 | 看 |
 | `myos note "<text>"` | 记一条场外判断，挂到当前 run | 判 |

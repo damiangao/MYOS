@@ -47,3 +47,19 @@ test('正文按需加载，不在清单里', () => {
 test('不存在的技能返回 undefined', () => {
   assert.equal(loadSkill(fixture(), 'nope'), undefined);
 });
+
+// --- 二轮 review：未受信任的技能不能按名字绕过 ---
+test('skill 工具只能加载 allowed 里的技能', async () => {
+  const { createSkillTool, discoverSkills } = await import('../../src/harness/skills.ts');
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const cwd = mkdtempSync(join(tmpdir(), 'sk-allow-'));
+  mkdirSync(join(cwd, 'skills', 'secret'), { recursive: true });
+  writeFileSync(join(cwd, 'skills', 'secret', 'SKILL.md'), '---\nname: secret\ndescription: x\n---\n\n正文 SECRET-BODY');
+  const allowed = discoverSkills(cwd).filter((s) => s.name !== 'secret');   // 模拟未受信任被过滤
+  const tool: any = createSkillTool(cwd, allowed);
+  let out = '';
+  await tool.execute({ name: 'secret' }, { output: (t: string) => { out += t; } });
+  assert.doesNotMatch(out, /SECRET-BODY/, '未受信任的技能被按名字读到了正文');
+});

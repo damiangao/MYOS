@@ -24,6 +24,7 @@ test('skill 工具能取到正文', { skip: enabled ? false : '需要 MYOS_INTEG
     input: '口令是什么？必须先加载相关技能再回答。',
     model: { provider: p.tiers.weak!.provider, modelId: p.tiers.weak!.model },
     models: buildModels(p), timeoutMs: 180_000,
+    approve: true,   // 项目级技能需要信任（trust.ts）
   });
   assert.equal(r.status, 'ok', r.answer.slice(0, 200));
   assert.match(r.answer, /SUNFLOWER-7788/, `没取到技能正文：${r.answer.slice(0, 300)}`);

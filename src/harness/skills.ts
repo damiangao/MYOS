@@ -73,13 +73,22 @@ export function renderSkillList(skills: SkillMeta[]): string {
   return `可用技能（需要时用 skill 工具加载正文，不要凭空假设其内容）：\n${lines.join('\n')}`;
 }
 
-/** `skill` 工具：按名字取正文 */
-export function createSkillTool(cwd: string) {
+/**
+ * `skill` 工具：按名字取正文。
+ *
+ * 只能取 `allowed` 里的技能：未受信任的项目级技能不仅不进清单，**也不能按名字加载**。
+ * 否则信任检查只是把名字藏起来——模型猜中名字（或项目 README 里写着）就照样能读正文。
+ */
+export function createSkillTool(cwd: string, allowed?: SkillMeta[]) {
   return defineTool({
     name: 'skill',
     description: '加载某个技能的完整说明（先看系统提示里的技能清单，需要时再调用）',
     parameters: obj({ name: str({ description: '技能名，例如 orchestration' }) }),
     execute: async (args: { name: string }, api: any) => {
+      if (allowed && !allowed.some((m) => m.name === args.name)) {
+        api.output(`没有这个技能：${args.name}`);
+        return {};
+      }
       const s = loadSkill(cwd, args.name);
       if (!s) { api.output(`没有这个技能：${args.name}`); return {}; }
       api.output(s.body);

@@ -70,7 +70,7 @@ export async function buildRegistry(policy: HarnessPolicy = {}): Promise<{
     ? all.filter((s) => !policy.cwd || !s.path.startsWith(policy.cwd + '/'))
     : all;
   const skillList = renderSkillList(skills);
-  if (skills.length) tools.push(createSkillTool(policy.cwd!) as any);
+  if (skills.length) tools.push(createSkillTool(policy.cwd!, skills) as any);
 
   const code = defineExtension({ name: 'myos-tools', tools });
   const guard = defineExtension({
