@@ -10,7 +10,7 @@ export type Progress =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; name: string }
   | { kind: 'generation'; attempt: number }
-  | { kind: 'retry'; error: string }
+  | { kind: 'retry'; error: string; attempt?: number }
   | { kind: 'compacted'; trigger: string; blocking: boolean; attempt: number };
 
 
@@ -51,6 +51,24 @@ export function newCompactions(live: any, seen: Set<string>): Progress[] {
   return out;
 }
 
+/**
+ * 上游抖动后的重试（纯函数，便于单测）。
+ *
+ * 为什么必须让它可见：中转偶发 `Upstream HTTP/2 stream failed`，pi-ai 会重试最多 3 次、
+ * 每次退避 2s 起。不显示的话用户看到的是「界面卡了 60 秒然后失败」，分不清
+ * 「没重试」和「重试也失败」——这两种情况的处理完全不同。
+ */
+export function newRetries(live: any, seen: Set<string>): Progress[] {
+  const retry = live?.generation?.retry;
+  if (!retry) return [];
+  const key = String(retry.at ?? '')
+    + '|' + String(retry.error ?? '').slice(0, 80)
+    + '|' + String(live?.generation?.attempt ?? '');
+  if (seen.has(key)) return [];
+  seen.add(key);
+  return [{ kind: 'retry', error: String(retry.error ?? '').slice(0, 200), attempt: Number(live?.generation?.attempt ?? 0) }];
+}
+
 export async function watchProgress(
   conversation: any,
   context: Context,
@@ -60,6 +78,7 @@ export async function watchProgress(
   let printed = '';
   const seenCompactions = new Set<string>();
   const seenTools = new Set<string>();
+  const seenRetries = new Set<string>();
 
   watch.start(async (call: any) => {
     if (call?.kind !== 'value') return;
@@ -79,6 +98,9 @@ export async function watchProgress(
 
     // 压缩：pi.live.compactions 里出现新任务就报一次
     for (const p of newCompactions(live, seenCompactions)) onProgress(p);
+
+    // 上游抖动后的重试
+    for (const p of newRetries(live, seenRetries)) onProgress(p);
 
     // 工具轮次：只报新增的调用
     for (const t of newTools(live, seenTools)) onProgress({ kind: 'tool', name: t.name });

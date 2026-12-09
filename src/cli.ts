@@ -151,6 +151,7 @@ export async function main(argv: string[]): Promise<number> {
         onProgress: (p) => {
           if (p.kind === 'text') { streamed += p.text; process.stdout.write(p.text); }
           else if (p.kind === 'tool') process.stdout.write(`\n[tool] ${p.name}\n`);
+          else if (p.kind === 'retry') process.stderr.write(`\n[重试 ${p.attempt ?? '?'}] 上游出错，正在重试：${p.error}\n`);
         },
       });
       // watch 的增量是节流的，末尾可能落后于已提交的答案：只补差量，不重复打印
