@@ -1,5 +1,5 @@
 /**
- * host：驱动一个 AgentDriver，把结果落成 MYOS 事件。
+ * session：驱动一个外部 AgentDriver，把结果落成 MYOS 事件。
  * 本文件**不认识任何具体 agent**——换 agent 只换 driver（driver.ts）。
  */
 import { randomUUID } from 'node:crypto';
@@ -9,7 +9,7 @@ import { EventStore, type Event } from '../store/events.ts';
 import type { AgentDriver } from './driver.ts';
 import { piCliDriver } from './drivers/pi-cli.ts';
 
-export interface HostOptions {
+export interface DriverSessionOptions {
   cwd: string;
   home: string;
   message: string;
@@ -21,7 +21,7 @@ export interface HostOptions {
   driver?: AgentDriver;
 }
 
-export interface HostResult {
+export interface DriverSessionResult {
   run_id: string;
   correlation_id: string;
   events: Event[];
@@ -29,7 +29,7 @@ export interface HostResult {
   stderr: string;
 }
 
-export async function hostOnce(opt: HostOptions): Promise<HostResult> {
+export async function runDriver(opt: DriverSessionOptions): Promise<DriverSessionResult> {
   const driver = opt.driver ?? piCliDriver;
   const store = new EventStore(opt.home);
   const run_id = `r-${randomUUID().slice(0, 8)}`;

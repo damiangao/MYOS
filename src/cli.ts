@@ -10,7 +10,7 @@ import { parseRecipe } from './core/parse.ts';
 import { ValidationError } from './core/schema.ts';
 import { EventStore } from './store/events.ts';
 import { runRecipe } from './runtime/run.ts';
-import { hostOnce } from './host/spawn.ts';
+import { runDriver } from './agent/session.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -28,7 +28,7 @@ function usage(): void {
   myos check <recipe.yaml>
   myos run <recipe.yaml> [--input <json>] [--home <dir>]
   myos show <run_id> [--home <dir>]
-  myos host "<message>" [--dir <path>] [--tools a,b] [--home <dir>]
+  myos chat "<message>" [--driver pi-cli] [--dir <path>] [--tools a,b] [--home <dir>]
 `);
 }
 
@@ -63,10 +63,33 @@ export async function main(argv: string[]): Promise<number> {
     return r.status === 'ok' ? 0 : 1;
   }
 
-  if (cmd === 'host') {
+  if (cmd === 'chat') {
     const message = rest[0];
     if (!message) { usage(); return 2; }
-    const r = await hostOnce({
+    const driverName = flag('--driver');
+
+    // 默认：MYOS 自己的 harness（主线）；--driver 则驱动外部 agent（对照组）
+    if (!driverName) {
+      // 懒加载：harness 会把 pi-durable / pi-ai 整包拖进来，静态 import 会让 --version 从 20ms 涨到 260ms
+      const [{ runInHarness }, { loadProfile }, { buildModels }] = await Promise.all([
+        import('./harness/run.ts'), import('./harness/profile.ts'), import('./harness/models.ts'),
+      ]);
+      const profile = loadProfile(flag('--profile') ?? 'profiles/default.yaml');
+      const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
+      const ref = profile.tiers[tier];
+      if (!ref) { process.stderr.write(`tier ${tier} 未配置模型\n`); return 3; }
+      const r = await runInHarness({
+        home: flag('--home') ?? home(),
+        cwd: flag('--dir') ?? process.cwd(),
+        input: message,
+        model: { provider: ref.provider, modelId: ref.model },
+        models: buildModels(profile),
+      });
+      process.stdout.write(`${r.run_id} ${r.status}\n${r.answer}\n`);
+      return r.status === 'ok' ? 0 : 1;
+    }
+
+    const r = await runDriver({
       cwd: flag('--dir') ?? process.cwd(),
       home: flag('--home') ?? home(),
       message,

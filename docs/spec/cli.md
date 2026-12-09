@@ -9,7 +9,7 @@
 | 命令 | 作用 | 属于哪个动作 |
 |---|---|---|
 | `myos init` | 初始化项目（建目录、写默认 profile） | — |
-| `myos host [--dir]` | 在指定目录起一个 agent 会话，交互式 | 收 / 发指令 / 看输出 |
+| `myos chat "<消息>"` | 用 MYOS harness 跑一次（默认）；`--driver pi-cli` 走对照组 | 收 / 发指令 / 看输出 |
 | `myos ls` | 列项目与会话状态（含盲区报告） | 看 |
 | `myos show <run>` | 看一次运行的事件、产物、成本 | 看 |
 | `myos note "<text>"` | 记一条场外判断，挂到当前 run | 判 |
@@ -18,7 +18,7 @@
 | `myos cycles` | 列代，以及每代的结论 | 看 |
 | `myos doctor` | 环境自检（端点、sqlite、权限、agent CLI） | — |
 
-`run` 在 v0.1 里由 `host` 隐式产生：会话结束后把整段会话落成一次运行。**先不做「直接跑 recipe」**——那是 execute 模式，第一代后半段再加。
+`run` 由 `chat` 隐式产生：会话结束后把整段会话落成一次运行。**先不做「直接跑 recipe」**——那是 execute 模式，第一代后半段再加。
 
 ---
 

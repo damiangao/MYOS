@@ -5,13 +5,13 @@ import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostOnce } from '../../src/host/spawn.ts';
+import { runDriver } from '../../src/agent/session.ts';
 
 const enabled = process.env.MYOS_INTEGRATION === '1';
 
-test('host 跑一次真实会话', { skip: enabled ? false : '需要 MYOS_INTEGRATION=1（会消耗真实 token）' }, async () => {
+test('driver 跑一次真实会话', { skip: enabled ? false : '需要 MYOS_INTEGRATION=1（会消耗真实 token）' }, async () => {
   const home = mkdtempSync(join(tmpdir(), 'myos-host-'));
-  const r = await hostOnce({
+  const r = await runDriver({
     cwd: mkdtempSync(join(tmpdir(), 'myos-cwd-')),
     home,
     message: '只回复两个字：收到',

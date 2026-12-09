@@ -17,3 +17,4 @@
 | 0207 | 配对比较与三值判定 | closed | 0 | 0 | ~30min |
 | 0207 | 配对比较与三值判定 | closed | 0 | 0 | ~30min |
 | 0208 | 端到端验证（两臂 × 10 case） | closed | 0 | 0 | ~90min |
+| 0209 | host → chat / agent 改名 | closed | 0 | 0 | ~25min |

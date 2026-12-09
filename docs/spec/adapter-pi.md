@@ -6,17 +6,17 @@
 
 ## 1. 职责边界
 
-host 做三件事：**起进程**、**转发输入**、**消费事件流**。
-host **不实现** agent loop：不决定调哪个模型、不管理上下文、不做工具调度。
+驱动层做三件事：**起进程**、**转发输入**、**消费事件流**。
+驱动层 **不实现** agent loop：不决定调哪个模型、不管理上下文、不做工具调度。
 
 ---
 
-## 1.5 边界落在哪：AgentDriver
+## 1.5 边界落在哪：AgentDriver（`src/agent/`）
 
 ```
-src/host/driver.ts          接口 + MappedEvent / TokenUsage 类型
-src/host/drivers/pi-cli.ts  唯一认识 pi 的文件（args、JSONL 切分、事件映射）
-src/host/spawn.ts           不认识任何具体 agent：只发 run.started / run.finished 并落盘
+src/agent/driver.ts          接口 + MappedEvent / TokenUsage 类型
+src/agent/drivers/pi-cli.ts  唯一认识 pi 的文件（args、JSONL 切分、事件映射）
+src/agent/session.ts           不认识任何具体 agent：只发 run.started / run.finished 并落盘
 ```
 
 **换 agent = 新增一个 `drivers/<name>.ts`，其余零改动。**
