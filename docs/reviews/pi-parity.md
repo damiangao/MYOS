@@ -39,8 +39,8 @@ MYOS 通过 pi-durable 拿到 4 个：`read` `write` `edit` `bash`。
 
 | 能力 | pi | MYOS |
 |---|---|---|
-| 新会话 | `/new` | 只有 CLI `--new`（启动时） |
-| 恢复历史会话 | `/resume`（可选择） | 只能靠同目录默认续 |
+| 新会话 | `/new` | ✅ 会话内 `/new`（2026-12-09） |
+| 恢复历史会话 | `/resume`（可选择） | ✅ `/resume <n>`（列已有会话） |
 | 回到某条消息重开 | `/fork` `/tree` | ❌ |
 | 复制当前会话 | `/clone` | ❌ |
 | 重命名 | `/name` | ❌ |
@@ -56,8 +56,8 @@ MYOS 通过 pi-durable 拿到 4 个：`read` `write` `edit` `bash`。
 
 | 能力 | pi | MYOS |
 |---|---|---|
-| 会话内换模型 | `/model` | ❌ 只能 `--tier` 启动参数 |
-| 会话内改思考等级 | `/thinking` | ❌ |
+| 会话内换模型 | `/model` | ✅ `/model weak\|strong`（切档前检查密钥可用性） |
+| 会话内改思考等级 | `/thinking` | ✅ `/thinking off\|low\|medium\|high` |
 | 登录/登出 provider | `/login` `/logout` | ❌ 只能改 profile + env |
 | 重载配置/技能 | `/reload` | ❌（必须重启进程） |
 | 项目信任 | `/trust` + 启动时询问 | ❌ **无条件信任** |
@@ -122,8 +122,8 @@ pi 的态度是对的（`security.md` 原话）：
 **必须补（否则用不了）**
 
 1. ~~`grep` / `find` / `ls` 三个搜索工具~~ ✅ 2026-12-09
-2. 会话内 `/new` `/resume` `/fork`（至少前两个）
-3. 会话内 `/model` `/thinking`
+2. ~~会话内 `/new` `/resume`~~ ✅ 2026-12-09（`/fork` 仍未做）
+3. ~~会话内 `/model` `/thinking`~~ ✅ 2026-12-09
 4. 项目信任：不可信目录不自动读 AGENTS.md / skills
 5. 诚实的安全策略：要么给真隔离（容器/限网），要么在文档与 UI 里明说「没有边界」
 

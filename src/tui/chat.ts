@@ -15,6 +15,11 @@ export interface ChatTuiOptions {
   title: string;
   /** 判断写到哪个项目 home */
   home: string;
+  ctx?: {
+    newSession: () => Promise<string>;
+    resume: (n: number) => Promise<string>;
+    configure: (c: { model?: string; thinking?: string }) => Promise<string>;
+  };
   /** 处理一句话，返回最终答案；onProgress 用于增量输出 */
   ask: (text: string, onProgress: (delta: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => void | Promise<void>;
@@ -74,6 +79,9 @@ export function startChatTui(opt: ChatTuiOptions): void {
         exit: async () => { await opt.onExit?.(); tui.stop(); process.exit(0); },
         state: () => out.addChild(new Text(dim('（STATE.md 机器段：用 `myos state` 查看）'))),
         help: () => out.addChild(new Text(HELP)),
+        newSession: async () => { out.addChild(new Text(dim((await opt.ctx?.newSession()) ?? '不支持'))); },
+        resume: async (n) => { out.addChild(new Text(dim((await opt.ctx?.resume(n)) ?? '不支持'))); },
+        configure: async (c) => { out.addChild(new Text(dim((await opt.ctx?.configure(c)) ?? '不支持'))); },
         note: (text) => {
           if (!text) { out.addChild(new Text(dim('用法：/note 这里少了分页'))); return; }
           const r = addNote({ home: opt.home, text });

@@ -8,6 +8,12 @@ export interface PlainOptions {
   title: string;
   /** 判断写到哪个项目 home */
   home: string;
+  /** 会话控制（/new /resume /model /thinking） */
+  ctx?: {
+    newSession: () => Promise<string>;
+    resume: (n: number) => Promise<string>;
+    configure: (c: { model?: string; thinking?: string }) => Promise<string>;
+  };
   ask: (text: string, onDelta: (d: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => Promise<void> | void;
 }
@@ -30,6 +36,9 @@ export async function startPlain(o: PlainOptions): Promise<void> {
         exit: async () => { process.exit(0); },
         state: () => process.stdout.write('（用 `myos state` 查看，或 /init 让 agent 维护）\n'),
         help: () => process.stdout.write(HELP + '\n'),
+        newSession: async () => { process.stdout.write(((await o.ctx?.newSession()) ?? '不支持') + '\n'); },
+        resume: async (n) => { process.stdout.write(((await o.ctx?.resume(n)) ?? '不支持') + '\n'); },
+        configure: async (c) => { process.stdout.write(((await o.ctx?.configure(c)) ?? '不支持') + '\n'); },
         note: (text) => {
           if (!text) { process.stdout.write('用法：/note 这里少了分页\n'); return; }
           const r = addNote({ home: o.home, text });

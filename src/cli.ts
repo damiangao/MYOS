@@ -245,12 +245,53 @@ export async function main(argv: string[]): Promise<number> {
       process.stderr.write(`tier ${tier} 不可用（${ref.provider}）：${why}\n`);
       return 3;
     }
-    const session = await openSession({
+    let session = await openSession({
       home: projHome, cwd, models,
       model: { provider: ref.provider, modelId: ref.model },
     });
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
     let first = true;
+    // 当前生效的模型：/model 改它，/new 沿用它（否则换档后一开新会话就丢）
+    let activeModel = { provider: ref.provider, modelId: ref.model };
+
+    const reopen = async (index: number) => {
+      await session.close();
+      session = await openSession({ home: projHome, cwd, models, index, model: activeModel });
+      homeMod.setCurrentSession(projHome, index);
+      first = true;   // 新会话重新召回一次记忆
+    };
+
+    const sessionCtx = {
+      newSession: async () => {
+        const n = homeMod.bumpSession(projHome);
+        await reopen(n);
+        return `已开新会话 #${n}`;
+      },
+      resume: async (n: number) => {
+        const exists = homeMod.listSessions(projHome);
+        if (!exists.includes(n)) return `没有会话 #${n}（现有：${exists.join(', ') || '无'}）`;
+        await reopen(n);
+        return `已切到会话 #${n}`;
+      },
+      configure: async (change: { model?: string; thinking?: string }) => {
+        const patch: any = {};
+        if (change.model) {
+          const t = change.model as 'weak' | 'strong' | 'local';
+          const r = profile.tiers[t];
+          if (!r) return `没有这个档位：${change.model}（可选 weak / strong）`;
+          if (!models.getModel(r.provider, r.model)) {
+            const why = (await import('./harness/models.ts')).explainUnavailable(models, r.provider) ?? '未注册';
+            return `档位 ${change.model} 不可用（${r.provider}）：${why}`;
+          }
+          patch.model = { provider: r.provider, modelId: r.model };
+          activeModel = patch.model;
+        }
+        if (change.thinking) patch.thinkingLevel = change.thinking;
+        if (!patch.model && !patch.thinkingLevel) return '用法：/model weak|strong 或 /thinking off|low|medium|high';
+        await session.configure(patch);
+        return change.model ? `模型已切到 ${change.model}` : `思考等级已设为 ${change.thinking}`;
+      },
+    };
 
     const askFn = async (text: string, onProgress: (d: string) => void, signal: AbortSignal) => {
       const r = await session.ask(text, {
@@ -271,12 +312,12 @@ export async function main(argv: string[]): Promise<number> {
 
     if (rest.includes('--plain')) {
       const { startPlain } = await import('./tui/plain.ts');
-      await startPlain({ title, home: projHome, ask: askFn, onExit: async () => { await session.close(); } });
+      await startPlain({ title, home: projHome, ask: askFn, ctx: sessionCtx, onExit: async () => { await session.close(); } });
       return 0;
     }
 
     startChatTui({
-      title, home: projHome,
+      title, home: projHome, ctx: sessionCtx,
       ask: askFn,
       onExit: async () => { await session.close(); },
     });

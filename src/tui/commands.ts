@@ -24,9 +24,19 @@ export interface SlashContext {
   state: () => void;
   help: () => void;
   note: (text: string) => void;
+  /** 开新会话（/new） */
+  newSession: () => Promise<string>;
+  /** 切到第 n 个会话（/resume n） */
+  resume: (n: number) => Promise<string>;
+  /** 换模型或思考等级（/model strong、/thinking low） */
+  configure: (change: { model?: string; thinking?: string }) => Promise<string>;
 }
 
 export const HELP = `命令：
+  /new             开一个新会话
+  /resume <n>      切到第 n 个会话（0 开始）
+  /model <tier>    换模型档位（weak / strong）
+  /thinking <lvl>  改思考等级（off / low / medium / high）
   /note <一句话>   记下判断（「这不对」）——绑定到最近一次运行，原文不改
   /init            让 agent 读仓库并写 AGENTS.md（不覆盖已有内容）
   /state           看 STATE.md 的机器段（最近运行）
@@ -40,6 +50,14 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
   const [cmd, ...rest] = t.slice(1).split(/\s+/);
   switch (cmd) {
     case 'note': c.note(rest.join(' ').trim()); return true;
+    case 'new': await c.newSession(); return true;
+    case 'resume': {
+      const n = Number(rest[0]);
+      if (!Number.isInteger(n) || n < 0) { c.help(); return true; }
+      await c.resume(n); return true;
+    }
+    case 'model': await c.configure({ model: rest[0] }); return true;
+    case 'thinking': await c.configure({ thinking: rest[0] }); return true;
     case 'init': await c.ask(INIT_PROMPT); return true;
     case 'state': c.state(); return true;
     case 'exit':

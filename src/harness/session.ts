@@ -30,6 +30,8 @@ export interface OpenSessionOptions {
   instructions?: string;
   policy?: HarnessPolicy;
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
+  /** 用哪个会话库文件（默认 currentSession） */
+  index?: number;
 }
 
 export interface AskOptions {
@@ -48,7 +50,11 @@ export interface AskResult {
 }
 
 export interface HarnessSession {
+  /** 这个会话对应的库文件序号 */
+  readonly index: number;
   ask(input: string, o?: AskOptions): Promise<AskResult>;
+  /** 会话内换模型/思考等级（pi 的 /model /thinking） */
+  configure(change: { model?: { provider: string; modelId: string }; thinkingLevel?: string }): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -64,6 +70,7 @@ function textOf(content: unknown): string {
 
 export async function openSession(o: OpenSessionOptions): Promise<HarnessSession> {
   const store = new EventStore(o.home);
+  const index = o.index ?? currentSession(o.home);
   const ctxFile = loadContext(o.cwd);
   const projectRules = renderContext(ctxFile);
   const state = readState(o.cwd);
@@ -76,7 +83,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
   mkdirSync(join(o.home, 'harness'), { recursive: true });
   const harness = await Harness.open(
-    await openNodeSqliteStorage(sessionDbPath(o.home, currentSession(o.home))),
+    await openNodeSqliteStorage(sessionDbPath(o.home, index)),
     {
       models: o.models,
       registry,
@@ -92,6 +99,10 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   });
 
   return {
+    index,
+    async configure(change) {
+      await conv.configure(change as any, BACKGROUND_CONTEXT);
+    },
     async ask(input: string, opts: AskOptions = {}): Promise<AskResult> {
       const run_id = `r-${randomUUID().slice(0, 8)}`;
       const correlation_id = `c-${randomUUID().slice(0, 8)}`;

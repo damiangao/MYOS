@@ -31,6 +31,22 @@ export function currentSession(home: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+export function setCurrentSession(home: string, index: number): void {
+  mkdirSync(join(home, 'harness'), { recursive: true });
+  writeFileSync(join(home, 'harness', 'current'), String(index));
+}
+
+/** 已存在的会话序号（有 session-<n>.sqlite 的） */
+export function listSessions(home: string): number[] {
+  const dir = join(home, 'harness');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .map((f) => /^session-(\d+)\.sqlite$/.exec(f)?.[1])
+    .filter(Boolean)
+    .map((n) => Number(n))
+    .sort((a, b) => a - b);
+}
+
 export function bumpSession(home: string): number {
   mkdirSync(join(home, 'harness'), { recursive: true });
   const next = currentSession(home) + 1;
