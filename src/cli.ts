@@ -251,15 +251,10 @@ export async function main(argv: string[]): Promise<number> {
     const cwd = flag('--dir') ?? process.cwd();
     // 默认查当前项目：`myos ls` 列出来的 run 都在项目目录下，
     // 查全局 ~/.myos 会「列出了却打不开」（review #9）。找不到再遍历所有项目。
-    const candidates = [flag('--home') ?? homeMod.projectHome(cwd), home(), ...homeMod.listProjects().map((p) => p.home)];
-    let events = [] as ReturnType<EventStore['readRun']>;
-    let found = '';
-    for (const h of candidates) {
-      const ev = new EventStore(h).readRun(id);
-      if (ev.length) { events = ev; found = h; break; }
-    }
-    if (!events.length) { process.stderr.write(`没有这个 run: ${id}\n`); return 3; }
-    if (flag('--home') === undefined) process.stderr.write(`${found}\n`);
+    const h = homeMod.locateRun(id, { home: flag('--home') ?? homeMod.projectHome(cwd), cwd });
+    if (!h) { process.stderr.write(`没有这个 run: ${id}\n`); return 3; }
+    const events = new EventStore(h).readRun(id);
+    if (flag('--home') === undefined) process.stderr.write(`${h}\n`);
     for (const e of events) {
       process.stdout.write(`${String(e.seq).padStart(4, '0')} ${e.type.padEnd(18)} ${e.node_id ?? ''}\n`);
     }

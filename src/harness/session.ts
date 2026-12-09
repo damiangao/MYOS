@@ -16,6 +16,7 @@ import type { Models } from '@earendil-works/pi-ai';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { watchProgress, type Progress } from './stream.ts';
+import { toolCallsFrom } from './transcript.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
@@ -213,20 +214,9 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       try {
         const page: any = await conv.entries({ order: 'descending' } as any, 30, undefined, BACKGROUND_CONTEXT);
         const items: any[] = page?.items ?? page?.entries ?? [];
-        const calls: { name: string; args: string }[] = [];
-        for (const it of items) {
-          if (sinceId && it?.id === sinceId) break;   // 到本轮边界，停
-          const msgs = it?.value?.model ?? it?.model ?? [];
-          for (const m of (Array.isArray(msgs) ? msgs : [])) {
-            for (const b of (Array.isArray(m?.content) ? m.content : [])) {
-              if (b?.type === 'toolCall' && b?.name) {
-                calls.push({ name: String(b.name), args: JSON.stringify(b.arguments ?? {}).slice(0, 500) });
-              }
-            }
-          }
-        }
+        const calls = toolCallsFrom(items, sinceId);
         const emitted = new Set(events.filter((e) => e.type === 'tool.called').map((e) => (e.payload as any).name));
-        for (const c of [...calls].reverse()) {
+        for (const c of calls) {
           if (!emitted.has(c.name)) emit({ type: 'tool.called', payload: { name: c.name, args: c.args, source: 'transcript' } });
         }
       } catch { /* 读不到转写不影响主流程 */ }

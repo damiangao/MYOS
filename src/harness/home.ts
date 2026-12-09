@@ -58,6 +58,22 @@ export function sessionDbPath(home: string, index: number | string): string {
   return join(home, 'harness', `session-${index}.sqlite`);
 }
 
+/**
+ * run 落在哪个 home。`myos ls` 列出的 run 都在项目目录下，
+ * 只查全局 `~/.myos` 会「列得出、打不开」（review #9）。
+ */
+export function locateRun(id: string, opts: { home: string; cwd: string; base?: string }): string | undefined {
+  const base = opts.base ?? baseDir();
+  const candidates = [opts.home, join(base), ...listProjects(base).map((p) => p.home)];
+  const seen = new Set<string>();
+  for (const h of candidates) {
+    if (seen.has(h)) continue;
+    seen.add(h);
+    if (existsSync(join(h, 'events', `${id}.jsonl`))) return h;
+  }
+  return undefined;
+}
+
 export interface ProjectInfo {
   slug: string;
   home: string;
@@ -65,8 +81,8 @@ export interface ProjectInfo {
   lastRun?: { id: string; ts: string; status: string; input: string };
 }
 
-export function listProjects(): ProjectInfo[] {
-  const root = join(baseDir(), 'projects');
+export function listProjects(base?: string): ProjectInfo[] {
+  const root = join(base ?? baseDir(), 'projects');
   if (!existsSync(root)) return [];
   const out: ProjectInfo[] = [];
   for (const slug of readdirSync(root)) {

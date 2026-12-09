@@ -69,3 +69,23 @@ test('latestRunId 按 mtime 而不是字典序', async () => {
   utimesSync(join(home, 'events', 'r-f0000000.jsonl'), old, old);
   assert.equal(latestRunId(home), 'r-10000000');
 });
+
+// --- review #9：ls 列得出的 run，show 必须找得到 ---
+test('locateRun 在项目 home 里找到 run，找不到返回 undefined', async () => {
+  const { EventStore } = await import('../../src/store/events.ts');
+  const { locateRun, projectHome } = await import('../../src/harness/home.ts');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const base = mkdtempSync(join(tmpdir(), 'base-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'proj-'));
+  process.env.MYOS_HOME = base;
+  try {
+    const home = projectHome(cwd);
+    new EventStore(home).append({ type: 'run.started', run_id: 'r-abc12345', payload: {} });
+    assert.equal(locateRun('r-abc12345', { home, cwd }), home);
+    assert.equal(locateRun('r-nope', { home, cwd }), undefined);
+  } finally {
+    delete process.env.MYOS_HOME;
+  }
+});
