@@ -1,4 +1,5 @@
 /** 一次性运行：开 → 问 → 关。TUI 用 openSession 直接复用长驻会话。 */
+import { randomUUID } from 'node:crypto';
 import { openSession, type AskOptions } from './session.ts';
 import type { Progress } from './stream.ts';
 import type { MemoryProvider } from './memory.ts';
@@ -34,8 +35,12 @@ export interface HarnessRunResult {
 export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResult> {
   const s = await openSession({
     home: o.home, cwd: o.cwd, model: o.model, models: o.models,
-    // 一次性运行写自己的库：否则 recipe 节点会追加进 TUI 当前会话的对话里
-    index: 'runs',
+    // 每次一次性运行一个独立的库：
+    // - 共用 TUI 当前会话 → recipe 输出混进聊天历史（review #7）
+    // - 共用一个 'runs' 库 → 所有 `myos chat` / recipe 节点串成一条无限增长的对话，
+    //   上一次运行的内容会泄漏进下一次（实测第二次 chat 记得第一次的数字）
+    // 与 `pi -p` 一致：一次性运行就是一个新会话。转写保留在盘上，供以后做轨迹。
+    index: `run-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`,
     instructions: o.instructions, policy: o.policy, compaction: o.compaction,
   });
   try {

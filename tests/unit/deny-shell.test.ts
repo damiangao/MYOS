@@ -13,6 +13,9 @@ test('必须拦下的命令', () => {
     'rm -rf $HOME',
     'rm -r ~/Downloads',
     'rm -rf /*',
+    'rm -r -f /',
+    'rm -rf "$HOME"',
+    'rm -fr ${HOME}/x',
     'git push',
     'git push origin main',
     'git -C . push',
@@ -42,6 +45,8 @@ test('不该拦的正常命令', () => {
     'npm test',
     'ls -la',
     'git diff',
+    'rm -r -f ./build',
+    'rm -f /tmp/one-file.txt',
   ];
   for (const c of cases) assert.ok(!blocked(c), `误拦：${c}`);
 });

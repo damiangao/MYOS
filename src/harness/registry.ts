@@ -31,7 +31,8 @@ export const DEFAULT_DENY_SHELL = [
   '\\bgit(\\s+-(C|c)\\s+\\S+)*\\s+push\\b',
   '\\bgit\\s+reset\\s+--hard\\b',
   '\\bgit\\s+clean\\s+-[a-z]*f',
-  '\\brm\\s+-[a-zA-Z]*[rR][a-zA-Z]*\\s+(/|~|\\$HOME|\\*)',
+  // rm 递归删除绝对路径 / 家目录 / 通配：参数可分开写（-r -f）、目标可带引号（"$HOME"）
+  '\\brm\\s+(?=(?:.*\\s)?-[a-zA-Z]*[rR])(?:-\\S+\\s+)*["\']?(/|~|\\$\\{?HOME\\b|\\*)',
   '\\b(npm|yarn|pnpm)\\s+(run\\s+)?deploy\\b',
   '\\bterraform\\s+apply\\b',
   '\\bkubectl\\s+(apply|delete)\\b',
