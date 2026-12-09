@@ -5,6 +5,7 @@
 import { createRegistry, defineExtension, section, hook, ToolTask, type Registry } from '@earendil-works/pi-durable';
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools';
 import { discoverSkills, renderSkillList, createSkillTool } from './skills.ts';
+import { createSearchTools } from './tools-search.ts';
 
 export interface HarnessPolicy {
   /** recipe 带来的额外系统提示（分节渲染，只发送变化的部分以保住 prompt cache） */
@@ -17,12 +18,16 @@ export interface HarnessPolicy {
   cwd?: string;
 }
 
-const ALL_TOOLS = () => [createReadTool(), createWriteTool(), createEditTool(), createBashTool()];
+const ALL_TOOLS = (cwd?: string) => [
+  createReadTool(), createWriteTool(), createEditTool(), createBashTool(),
+  // 对照 pi 的搜索三件套（2026-12-09）：没有它们模型只能用 bash 拼 grep -r
+  ...(cwd ? createSearchTools(cwd) : []),
+];
 
 export function buildRegistry(policy: HarnessPolicy = {}): { registry: Registry; extensions: any[]; extensionNames: string[] } {
   const registry = createRegistry();
   const allow = policy.tools?.length ? new Set(policy.tools) : null;
-  const tools = ALL_TOOLS().filter((t) => !allow || allow.has(t.name));
+  const tools = ALL_TOOLS(policy.cwd).filter((t) => !allow || allow.has(t.name));
 
   // 权限：默认只有一条硬规则——shell 里不许出现对外副作用的命令（effects.md §5）
   const deny = (policy.denyShell ?? ['\\bgit\\s+push\\b', '\\bgit\\s+reset\\s+--hard\\b', '\\b(rm\\s+-rf\\s+/)\\b', '\\bdeploy\\b'])

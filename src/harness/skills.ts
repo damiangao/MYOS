@@ -79,10 +79,11 @@ export function createSkillTool(cwd: string) {
     name: 'skill',
     description: '加载某个技能的完整说明（先看系统提示里的技能清单，需要时再调用）',
     parameters: obj({ name: str({ description: '技能名，例如 orchestration' }) }),
-    execute: async (args: { name: string }) => {
+    execute: async (args: { name: string }, api: any) => {
       const s = loadSkill(cwd, args.name);
-      if (!s) return { output: `没有这个技能：${args.name}` };
-      return { output: s.body };
+      if (!s) { api.output(`没有这个技能：${args.name}`); return {}; }
+      api.output(s.body);
+      return {};
     },
   });
 }

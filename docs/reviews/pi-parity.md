@@ -23,11 +23,11 @@
 pi 的内置工具 8 个：`read` `bash` `powershell` `edit` `write` `grep` `find` `ls`。
 MYOS 通过 pi-durable 拿到 4 个：`read` `write` `edit` `bash`。
 
-| 工具 | pi | MYOS | 影响 |
+| 工具 | pi | MYOS | 状态 |
 |---|---|---|---|
-| `grep` | ✅ 专用工具 | ❌ 只能用 bash `grep -r` | 输出无结构、易被巨量匹配淹；模型需要自己拼参数 |
-| `find` | ✅ glob 查找 | ❌ 只能用 bash `find` | 同上 |
-| `ls` | ✅ 列目录 | ❌ 只用 bash `ls` | 同上 |
+| `grep` | ✅ 专用工具 | ✅ 已补（有上限 + truncated 标记） | 2026-12-09 完成 |
+| `find` | ✅ glob 查找 | ✅ 已补 | 2026-12-09 完成 |
+| `ls` | ✅ 列目录 | ✅ 已补 | 2026-12-09 完成 |
 | `powershell` | ✅ Windows | ❌ | Windows 后置，暂不致命 |
 | 输出截断 | ✅ 保留窗口 + 溢出落文件 | ✅ 同（dup 的 bash 工具自带） | 已覆盖，不用担心 |
 
@@ -121,7 +121,7 @@ pi 的态度是对的（`security.md` 原话）：
 
 **必须补（否则用不了）**
 
-1. `grep` / `find` / `ls` 三个搜索工具
+1. ~~`grep` / `find` / `ls` 三个搜索工具~~ ✅ 2026-12-09
 2. 会话内 `/new` `/resume` `/fork`（至少前两个）
 3. 会话内 `/model` `/thinking`
 4. 项目信任：不可信目录不自动读 AGENTS.md / skills

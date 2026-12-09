@@ -13,6 +13,7 @@ export type Progress =
   | { kind: 'retry'; error: string }
   | { kind: 'compacted'; trigger: string; blocking: boolean; attempt: number };
 
+
 function textOf(message: any): string {
   const content = message?.content;
   if (typeof content === 'string') return content;
@@ -24,6 +25,20 @@ function textOf(message: any): string {
  * 挂到 conversation 上，把新产生的文本/工具进展推给 onProgress。
  * 返回 stop()。
  */
+/** 从 pi.live 里挑出新增的工具调用（纯函数，便于单测） */
+export function newTools(live: any, seen: Set<string>): { name: string; id: string }[] {
+  const out: { name: string; id: string }[] = [];
+  for (const t of (live?.tools ?? [])) {
+    const id = String(t?.callId ?? t?.id ?? t?.call?.id ?? '');
+    const name = String(t?.name ?? t?.call?.name ?? 'tool');
+    const key = id || `${name}:${out.length}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, id: key });
+  }
+  return out;
+}
+
 /** 从 pi.live 里挑出新增的压缩任务（纯函数，便于单测） */
 export function newCompactions(live: any, seen: Set<string>): Progress[] {
   const out: Progress[] = [];
@@ -43,8 +58,8 @@ export async function watchProgress(
 ): Promise<() => Promise<void>> {
   const watch = await conversation.watch(context);
   let printed = '';
-  let lastToolCount = 0;
   const seenCompactions = new Set<string>();
+  const seenTools = new Set<string>();
 
   watch.start(async (call: any) => {
     if (call?.kind !== 'value') return;
@@ -66,13 +81,7 @@ export async function watchProgress(
     for (const p of newCompactions(live, seenCompactions)) onProgress(p);
 
     // 工具轮次：只报新增的调用
-    const tools = Array.isArray(live.tools) ? live.tools : [];
-    if (tools.length > lastToolCount) {
-      for (const t of tools.slice(lastToolCount)) {
-        onProgress({ kind: 'tool', name: String(t?.name ?? t?.call?.name ?? 'tool') });
-      }
-      lastToolCount = tools.length;
-    }
+    for (const t of newTools(live, seenTools)) onProgress({ kind: 'tool', name: t.name });
   });
 
   return async () => { try { await watch.stop(); } catch { /* 已停 */ } };

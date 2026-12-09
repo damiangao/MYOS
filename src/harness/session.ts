@@ -125,9 +125,11 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
       const onProgress = (p: Progress) => {
         if (p.kind === 'compacted') emit({ type: 'context.compacted', payload: { trigger: p.trigger, blocking: p.blocking, attempt: p.attempt } });
+        if (p.kind === 'tool') emit({ type: 'tool.called', payload: { name: p.name } });
         opts.onProgress?.(p);
       };
-      const stopWatch = opts.onProgress ? await watchProgress(conv, BACKGROUND_CONTEXT, onProgress) : null;
+      // 始终挂 watch：工具调用是可观测性的一部分，与是否有进度回调无关
+      const stopWatch = await watchProgress(conv, BACKGROUND_CONTEXT, onProgress);
 
       let status: AskResult['status'] = 'ok';
       let answer = '';
@@ -144,6 +146,10 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
           const entry: any = await conv.commit((tx: any) => tx.entry(AssistantEntry, settled.answer), BACKGROUND_CONTEXT);
           const msgs: any[] = entry?.model ?? [];
           const last = msgs[msgs.length - 1] ?? {};
+          // 这一轮用了哪些工具：从 assistant 消息的 toolCall 块里取
+          const toolsUsed = (Array.isArray(last.content) ? last.content : [])
+            .filter((b: any) => b?.type === 'toolCall')
+            .map((b: any) => String(b.name ?? ''));
           answer = textOf(last.content);
           if (!answer.trim()) {
             status = 'failed';
@@ -157,6 +163,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
                 model: `${last.provider ?? ''}/${last.model ?? ''}`,
                 stop_reason: last.stopReason,
                 usage: last.usage ?? null,
+                tools: toolsUsed,
               },
             });
           }
@@ -170,6 +177,27 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       }
 
       if (stopWatch) await stopWatch();
+
+      // 工具调用：watch 只能看到"进行中的工具轮"，快的工具（grep/find/ls）常在两次提交之间结束。
+      // 所以补一次转写扫描——从本轮新增的条目里取 toolCall，保证"这轮用了什么"一定有条目。
+      try {
+        const page: any = await conv.entries({ order: 'descending' } as any, 30, undefined, BACKGROUND_CONTEXT);
+        const items: any[] = page?.items ?? page?.entries ?? [];
+        const names: string[] = [];
+        for (const it of items) {
+          const msgs = it?.value?.model ?? it?.model ?? [];
+          for (const m of (Array.isArray(msgs) ? msgs : [])) {
+            for (const b of (Array.isArray(m?.content) ? m.content : [])) {
+              if (b?.type === 'toolCall' && b?.name) names.push(String(b.name));
+            }
+          }
+        }
+        const emitted = new Set(events.filter((e) => e.type === 'tool.called').map((e) => (e.payload as any).name));
+        for (const n of [...new Set(names)].reverse()) {
+          if (!emitted.has(n)) emit({ type: 'tool.called', payload: { name: n, source: 'transcript' } });
+        }
+      } catch { /* 读不到转写不影响主流程 */ }
+
       const usage = await harness.usage(BACKGROUND_CONTEXT);
       emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
       return { run_id, status, answer, events, usage };
