@@ -40,3 +40,4 @@
 | 0230 | 会话内 /new /resume /model /thinking | closed | 0 | 0 | ~40min |
 | 0231 | 项目信任 + 诚实边界 | closed | 0 | 0 | ~40min |
 | 0232 | 自我修改：扩展点+监督者+回滚 | closed | 0 | 0 | ~60min |
+| 0233 | 阶段闸门 + review 包 + 试用清单 | closed | 0 | 0 | ~30min |
