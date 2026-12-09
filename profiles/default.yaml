@@ -54,13 +54,6 @@ models:
   flash:
     provider: deepseek
     model: deepseek-flash
-  # gemini 走中转的 OpenAI 兼容面（/v1beta/openai），实测流式与 function calling 都通
-  gemini:
-    provider: nexus-gemini
-    model: gemini-4-neon
-    protocol: openai
-    baseUrl: https://nexusacc.itssx.com/api/gemini_1/v1beta/openai
-    apiKeyEnv: MYOS_NEXUS_KEY
 
 # 为什么 judge 必须换族：judge 偏爱自己的输出。若 judge 与某档同族，
 # 「强档分高」可能只是自我偏好。这条由 src/harness/profile.ts 机械检查。

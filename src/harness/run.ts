@@ -4,7 +4,7 @@ import { openSession, type AskOptions } from './session.ts';
 import type { Progress } from './stream.ts';
 import type { MemoryProvider } from './memory.ts';
 import type { Event } from '../store/events.ts';
-import type { Models } from '@earendil-works/pi-ai';
+import type { Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
 import type { HarnessPolicy } from './registry.ts';
 
 export interface HarnessRunOptions {
@@ -15,7 +15,7 @@ export interface HarnessRunOptions {
   models: Models;
   policy?: HarnessPolicy;
   instructions?: string;
-  thinkingLevel?: 'off' | 'minimal' | 'low' | 'medium' | 'high';
+  thinkingLevel?: ModelThinkingLevel;
   timeoutMs?: number;
   onProgress?: (p: Progress) => void;
   memory?: MemoryProvider;
@@ -44,6 +44,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     // 与 `pi -p` 一致：一次性运行就是一个新会话。转写保留在盘上，供以后做轨迹。
     index: `run-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`,
     instructions: o.instructions, policy: o.policy, compaction: o.compaction, approve: o.approve,
+    thinkingLevel: o.thinkingLevel,
   });
   try {
     const r = await s.ask(o.input, { onProgress: o.onProgress, memory: o.memory, signal: o.signal });

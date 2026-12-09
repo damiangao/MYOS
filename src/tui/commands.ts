@@ -24,23 +24,19 @@ export interface SlashContext {
   state: () => void;
   help: () => void;
   note: (text: string) => void;
-  /** 开新会话（/new） */
-  newSession: () => Promise<string>;
-  /** 切到第 n 个会话（/resume n） */
-  resume: (n: number) => Promise<string>;
-  /** 换模型或思考等级（/model strong、/thinking low） */
-  configure: (change: { model?: string; thinking?: string }) => Promise<string>;
-  /** 记住这个目录的信任决定（/trust） */
-  trust: () => Promise<string>;
-  /** 重新加载扩展与 skills（/reload） */
-  reload: () => Promise<string>;
+  newSession: () => Promise<void>;
+  resume: (n: number) => Promise<void>;
+  model: (name?: string) => Promise<void>;
+  thinking: (level?: string) => Promise<void>;
+  trust: () => Promise<void>;
+  reload: () => Promise<void>;
 }
 
 export const HELP = `命令：
   /new             开一个新会话
   /resume <n>      切到第 n 个会话（0 开始）
   /model [名字]    换模型（weak / strong / opus / provider/model；不带参数列全部）
-  /thinking <lvl>  改思考等级（off / low / medium / high）
+  /thinking [lvl]  查看当前档位或设置模型支持的思考等级
   /reload          重新加载扩展与 skills（写完新工具后用）
   /trust           记住这个目录的项目信任（下次不再跳过项目级 skills）
   /note <一句话>   记下判断（「这不对」）——绑定到最近一次运行，原文不改
@@ -64,8 +60,8 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
       if (!Number.isInteger(n) || n < 0) { c.help(); return true; }
       await c.resume(n); return true;
     }
-    case 'model': await c.configure({ model: rest[0] }); return true;
-    case 'thinking': await c.configure({ thinking: rest[0] }); return true;
+    case 'model': await c.model(rest[0]); return true;
+    case 'thinking': await c.thinking(rest[0]); return true;
     case 'init': await c.ask(INIT_PROMPT); return true;
     case 'state': c.state(); return true;
     case 'exit':

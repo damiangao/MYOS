@@ -12,7 +12,8 @@ export interface PlainOptions {
   ctx?: {
     newSession: () => Promise<string>;
     resume: (n: number) => Promise<string>;
-    configure: (c: { model?: string; thinking?: string }) => Promise<string>;
+    model: (name?: string) => Promise<string>;
+    thinking: (level?: string) => Promise<string>;
     trust: () => Promise<string>;
     reload: () => Promise<string>;
   };
@@ -42,7 +43,8 @@ export async function startPlain(o: PlainOptions): Promise<void> {
         resume: async (n) => { process.stdout.write(((await o.ctx?.resume(n)) ?? '不支持') + '\n'); },
         reload: async () => { process.stdout.write(((await o.ctx?.reload()) ?? '不支持') + '\n'); },
         trust: async () => { process.stdout.write(((await o.ctx?.trust()) ?? '不支持') + '\n'); },
-        configure: async (c) => { process.stdout.write(((await o.ctx?.configure(c)) ?? '不支持') + '\n'); },
+        model: async (name) => { process.stdout.write(((await o.ctx?.model(name)) ?? '不支持') + '\n'); },
+        thinking: async (level) => { process.stdout.write(((await o.ctx?.thinking(level)) ?? '不支持') + '\n'); },
         note: (text) => {
           if (!text) { process.stdout.write('用法：/note 这里少了分页\n'); return; }
           const r = addNote({ home: o.home, text });

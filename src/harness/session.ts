@@ -12,7 +12,8 @@ import { Harness, AssistantEntry, DEFAULT_COMPACTION_POLICY } from '@earendil-wo
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
-import type { Models } from '@earendil-works/pi-ai';
+import { clampThinkingLevel, type Models, type ModelThinkingLevel } from '@earendil-works/pi-ai';
+import type { Agent, AgentChange } from '@earendil-works/pi-durable';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { watchProgress, type Progress } from './stream.ts';
@@ -29,6 +30,7 @@ export interface OpenSessionOptions {
   cwd: string;
   model: { provider: string; modelId: string };
   models: Models;
+  thinkingLevel?: ModelThinkingLevel;
   instructions?: string;
   policy?: HarnessPolicy;
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
@@ -59,8 +61,8 @@ export interface HarnessSession {
   /** 这个会话对应的库文件序号 */
   readonly index: number | string;
   ask(input: string, o?: AskOptions): Promise<AskResult>;
-  /** 会话内换模型/思考等级（pi 的 /model /thinking） */
-  configure(change: { model?: { provider: string; modelId: string }; thinkingLevel?: string }): Promise<void>;
+  settings(): Promise<Pick<Agent, 'model' | 'thinkingLevel'>>;
+  configure(change: Pick<AgentChange, 'model' | 'thinkingLevel'>): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -103,16 +105,22 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   harness.resume();
 
   const conv = await harness.root(BACKGROUND_CONTEXT, {
-    agent: { model: o.model, extensions, instructions: o.instructions } as any,
+    agent: { model: o.model, thinkingLevel: o.thinkingLevel, extensions, instructions: o.instructions },
   });
+  // 已有会话保留原设置。校正旧版本曾写入的不受支持的档位。
+  const saved = await conv.agent(BACKGROUND_CONTEXT);
+  const model = saved.model && o.models.getModel(saved.model.provider, saved.model.modelId);
+  if (model) {
+    const thinkingLevel = clampThinkingLevel(model, saved.thinkingLevel);
+    if (thinkingLevel !== saved.thinkingLevel) await conv.configure({ thinkingLevel }, BACKGROUND_CONTEXT);
+  }
 
   let pendingExport: Promise<unknown> | null = null;
 
   return {
     index,
-    async configure(change) {
-      await conv.configure(change as any, BACKGROUND_CONTEXT);
-    },
+    settings: () => conv.agent(BACKGROUND_CONTEXT),
+    configure: (change) => conv.configure(change, BACKGROUND_CONTEXT),
     async ask(input: string, opts: AskOptions = {}): Promise<AskResult> {
       const run_id = `r-${randomUUID().slice(0, 8)}`;
       const correlation_id = `c-${randomUUID().slice(0, 8)}`;
@@ -122,12 +130,13 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
       const recall = opts.memory ? await opts.memory.recall(input) : null;
       const prefix = (state ? renderState(state) : '') + (recall ? renderRecall(recall) : '');
+      const { model = o.model, thinkingLevel } = await conv.agent(BACKGROUND_CONTEXT);
 
       emit({
         type: 'run.started',
         payload: {
           via: 'session', driver: 'myos-harness', cwd: o.cwd,
-          model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
+          model: `${model.provider}/${model.modelId}`, thinking_level: thinkingLevel, extensions: extensionNames,
           context_file: ctxFile?.path,
       trust: { granted: trust.granted, source: trust.source, has_protected: trust.hasProtected },
       external_extensions: external, external_extension_errors: externalErrors,

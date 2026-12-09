@@ -23,7 +23,6 @@ export function defaultProfilePath(): string {
   return join(here, '..', 'profiles', 'default.yaml');
 }
 
-/** 节点档位 → 具体模型（启动前检查用；解析不到返回 undefined） */
 function resolveTierName(profile: { tiers: Record<string, { provider: string; model: string } | null> }, tier: string) {
   return profile.tiers[tier] ?? undefined;
 }
@@ -151,7 +150,6 @@ export async function main(argv: string[]): Promise<number> {
         onProgress: (p) => {
           if (p.kind === 'text') { streamed += p.text; process.stdout.write(p.text); }
           else if (p.kind === 'tool') process.stdout.write(`\n[tool] ${p.name}\n`);
-          else if (p.kind === 'retry') process.stderr.write(`\n[重试 ${p.attempt ?? '?'}] 上游出错，正在重试：${p.error}\n`);
         },
       });
       // watch 的增量是节流的，末尾可能落后于已提交的答案：只补差量，不重复打印
@@ -263,11 +261,12 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   if (!cmd) {
-    const [{ startChatTui }, { openSession }, { loadProfile }, { buildModels }, { OpenVikingMemory }, homeMod] = await Promise.all([
+    const [{ startChatTui }, { openSession }, profileMod, { buildModels, explainUnavailable }, { OpenVikingMemory }, homeMod, { getSupportedThinkingLevels, clampThinkingLevel }] = await Promise.all([
       import('./tui/chat.ts'), import('./harness/session.ts'), import('./harness/profile.ts'),
       import('./harness/models.ts'), import('./harness/memory.ts'), import('./harness/home.ts'),
+      import('@earendil-works/pi-ai'),
     ]);
-    const profile = loadProfile(flag('--profile') ?? defaultProfilePath());
+    const profile = profileMod.loadProfile(flag('--profile') ?? defaultProfilePath());
     const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
     const ref = profile.tiers[tier];
     if (!ref) { process.stderr.write(`tier ${tier} 未配置模型\n`); return 3; }
@@ -277,29 +276,38 @@ export async function main(argv: string[]): Promise<number> {
 
     const models = buildModels(profile);
     if (!models.getModel(ref.provider, ref.model)) {
-      const why = (await import('./harness/models.ts')).explainUnavailable(models, ref.provider) ?? '未注册';
+      const why = explainUnavailable(models, ref.provider) ?? '未注册';
       process.stderr.write(`tier ${tier} 不可用（${ref.provider}）：${why}\n`);
       return 3;
     }
-    let session = await openSession({
+    const sessionOptions = {
       home: projHome, cwd, models,
       approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'),
       model: { provider: ref.provider, modelId: ref.model },
-    });
+    };
+    let session = await openSession(sessionOptions);
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
     let first = true;
-    // 当前生效的模型：/model 改它，/new 沿用它（否则换档后一开新会话就丢）
-    let activeModel = { provider: ref.provider, modelId: ref.model };
 
     const reopen = async (index: number) => {
+      const { model, thinkingLevel } = await session.settings();
       await session.close();
-      // --approve / --no-approve 必须一起带过来：否则 /reload 一次就把项目扩展卸掉了
-      session = await openSession({
-        home: projHome, cwd, models, index, model: activeModel,
-        approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'),
-      });
+      session = await openSession({ ...sessionOptions, index, model: model ?? sessionOptions.model, thinkingLevel });
       homeMod.setCurrentSession(projHome, index);
       first = true;   // 新会话重新召回一次记忆
+    };
+
+    const showThinking = async (requested?: string) => {
+      const { model, thinkingLevel } = await session.settings();
+      const active = model && models.getModel(model.provider, model.modelId);
+      if (!active) return '当前模型不可用';
+      const levels = getSupportedThinkingLevels(active);
+      const available = `可用档位：${levels.join(' / ')}`;
+      if (!requested) return `当前思考档位：${thinkingLevel}\n${available}`;
+      const level = levels.find((candidate) => candidate === requested.toLowerCase());
+      if (!level) return `不支持的思考档位：${requested}\n${available}`;
+      await session.configure({ thinkingLevel: level });
+      return `思考档位已设为 ${level}`;
     };
 
     const sessionCtx = {
@@ -315,38 +323,34 @@ export async function main(argv: string[]): Promise<number> {
         return `已切到会话 #${n}`;
       },
       reload: async () => {
-        await reopen(session.index);
+        await reopen(Number(session.index));
         return `已重新加载（扩展与 skills 已刷新，会话 #${session.index} 保留）`;
       },
       trust: async () => {
         await trustMod.saveTrust(trust.saveDir ?? cwd, true);
         return `已记住：${trust.saveDir ?? cwd} 已受信任（下次启动生效）`;
       },
-      configure: async (change: { model?: string; thinking?: string }) => {
-        const patch: any = {};
-        if (change.model) {
-          const prof = await import('./harness/profile.ts');
-          const hit = prof.resolveModelName(profile, change.model);
-          if (!hit) {
-            const names = prof.listModelNames(profile).map((x) => x.name).join(' / ');
-            return `没有这个名字：${change.model}\n可用：${names} 或 provider/model`;
-          }
-          const { ref: r } = hit;
-          if (!models.getModel(r.provider, r.model)) {
-            const why = (await import('./harness/models.ts')).explainUnavailable(models, r.provider) ?? '未注册';
-            return `模型不可用（${r.provider}/${r.model}）：${why}`;
-          }
-          patch.model = { provider: r.provider, modelId: r.model };
-          activeModel = patch.model;
-        }
-        if (change.thinking) patch.thinkingLevel = change.thinking;
-        if (!patch.model && !patch.thinkingLevel) {
-          const prof = await import('./harness/profile.ts');
-          const rows = prof.listModelNames(profile).map((x) => `  ${x.name.padEnd(16)} ${x.ref.provider}/${x.ref.model}  (${x.kind})`);
+      thinking: showThinking,
+      model: async (name?: string) => {
+        if (!name) {
+          const rows = profileMod.listModelNames(profile).map((x) => `  ${x.name.padEnd(16)} ${x.ref.provider}/${x.ref.model}  (${x.kind})`);
           return '可用模型：\n' + rows.join('\n') + '\n用法：/model <名字|provider/model>';
         }
-        await session.configure(patch);
-        return change.model ? `模型已切到 ${change.model}` : `思考等级已设为 ${change.thinking}`;
+        const hit = profileMod.resolveModelName(profile, name);
+        if (!hit) {
+          const names = profileMod.listModelNames(profile).map((x) => x.name).join(' / ');
+          return `没有这个名字：${name}\n可用：${names} 或 provider/model`;
+        }
+        const { ref: next } = hit;
+        const model = models.getModel(next.provider, next.model);
+        if (!model) {
+          const why = explainUnavailable(models, next.provider) ?? '未注册';
+          return `模型不可用（${next.provider}/${next.model}）：${why}`;
+        }
+        const { thinkingLevel } = await session.settings();
+        const level = clampThinkingLevel(model, thinkingLevel);
+        await session.configure({ model: { provider: model.provider, modelId: model.id }, thinkingLevel: level });
+        return `模型已切到 ${name} · 思考档位 ${level}`;
       },
     };
 
@@ -368,12 +372,7 @@ export async function main(argv: string[]): Promise<number> {
       process.stdout.write(`授权：myos --approve（本次）或 /trust（记住这个目录）\n`);
     }
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
-    // 提示交给界面渲染：先 write 再进 TUI 会在建屏时被清掉，看起来像刷了两遍
-    const hints: string[] = [];
-    if (!initialized) {
-      hints.push('这个目录还没有 AGENTS.md。输入 /init 让模型读仓库后生成。');
-      hints.push('未初始化前不召回记忆——别处的记忆会冒充本项目的上下文。');
-    }
+    const hints = initialized ? [] : ['输入 /init 生成项目说明（AGENTS.md）。'];
 
     if (rest.includes('--plain')) {
       const { startPlain } = await import('./tui/plain.ts');

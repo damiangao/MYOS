@@ -20,7 +20,8 @@ export interface ChatTuiOptions {
   ctx?: {
     newSession: () => Promise<string>;
     resume: (n: number) => Promise<string>;
-    configure: (c: { model?: string; thinking?: string }) => Promise<string>;
+    model: (name?: string) => Promise<string>;
+    thinking: (level?: string) => Promise<string>;
     trust: () => Promise<string>;
     reload: () => Promise<string>;
   };
@@ -35,7 +36,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
   const editor = new Editor(tui, editorTheme as any, { paddingX: 1 });
 
   tui.addChild(new Text(cyan(opt.title)));
-  tui.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断当前回答 · 空行两次退出'), 1, 0));
+  tui.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断 · /exit 退出'), 1, 0));
   for (const h of opt.hints ?? []) tui.addChild(new Text(yellow(h), 1, 0));
   tui.addChild(out);
   tui.addChild(editor);
@@ -43,79 +44,80 @@ export function startChatTui(opt: ChatTuiOptions): void {
 
   let busy = false;
   let ctl: AbortController | undefined;
-  let idleTimer: NodeJS.Timeout | undefined;
 
-  /** 一次问答：打印用户输入 → 流式输出 → 收尾。斜杠命令也复用它。 */
+  const exit = async () => {
+    await opt.onExit?.();
+    tui.stop();
+    process.exit(0);
+  };
+
   const runAsk = async (text: string) => {
-    if (busy) return;
-    busy = true;
-    ctl = new AbortController();
-    editor.setText?.('');
-
     out.addChild(new Text(dim('你 ▸ ') + text.slice(0, 200)));
-    const live = new Markdown('', 1, 0, markdownTheme as any);
+    const live = new Markdown('', 1, 0, markdownTheme);
     out.addChild(live);
-    // 构造签名：new Loader(ui, spinnerColorFn, messageColorFn, message?)
     const loader = new Loader(tui, dim, dim, '思考中…');
-    out.addChild(loader as any);
+    out.addChild(loader);
+    ctl = new AbortController();
 
     let acc = '';
     try {
       const r = await opt.ask(text, (delta) => {
         acc += delta;
-        live.setText?.(acc);
-        tui.requestRender?.();
+        live.setText(acc);
+        tui.requestRender();
       }, ctl.signal);
-      loader.stop?.();
-      // 兜底：没拿到流式增量时（有些模型/代理不吐 delta）直接把最终答案放进去，
-      // 否则界面上一片空白，看着像卡死了
-      if (!acc.trim() && r.text) { live.setText(r.text); tui.requestRender?.(); }
-      else if (r.text && !r.text.startsWith(acc)) { live.setText(r.text); tui.requestRender?.(); }
+      // Watch 更新可能落后于最终回复。
+      if (r.text && r.text !== acc) live.setText(r.text);
       if (r.note) out.addChild(new Text(dim(r.note)));
-    } catch (e) {
-      loader.stop?.();
-      out.addChild(new Text(red('失败：') + String((e as Error).message).slice(0, 300)));
+    } finally {
+      ctl = undefined;
+      loader.stop();
+      out.removeChild(loader);
     }
-    busy = false;
-    tui.setFocus(editor);
   };
 
   editor.onSubmit = async (raw: string) => {
     const text = String(raw ?? '').trim();
     if (!text || busy) return;
-    if (text.startsWith('/')) {
+    busy = true;
+    try {
+      const show = (message?: string) => out.addChild(new Text(dim(message ?? '不支持')));
       const handled = await handleSlash(text, {
-        ask: async (prompt) => { await runAsk(prompt); },
-        exit: async () => { await opt.onExit?.(); tui.stop(); process.exit(0); },
-        state: () => out.addChild(new Text(dim('（STATE.md 机器段：用 `myos state` 查看）'))),
+        ask: runAsk,
+        exit,
+        state: () => show('（用 `myos state` 查看）'),
         help: () => out.addChild(new Text(HELP)),
-        newSession: async () => { out.addChild(new Text(dim((await opt.ctx?.newSession()) ?? '不支持'))); },
-        resume: async (n) => { out.addChild(new Text(dim((await opt.ctx?.resume(n)) ?? '不支持'))); },
-        reload: async () => { out.addChild(new Text(dim((await opt.ctx?.reload()) ?? '不支持'))); },
-        trust: async () => { out.addChild(new Text(dim((await opt.ctx?.trust()) ?? '不支持'))); },
-        configure: async (c) => { out.addChild(new Text(dim((await opt.ctx?.configure(c)) ?? '不支持'))); },
+        newSession: async () => show(await opt.ctx?.newSession()),
+        resume: async (n) => show(await opt.ctx?.resume(n)),
+        reload: async () => show(await opt.ctx?.reload()),
+        trust: async () => show(await opt.ctx?.trust()),
+        model: async (name) => show(await opt.ctx?.model(name)),
+        thinking: async (level) => show(await opt.ctx?.thinking(level)),
         note: (text) => {
-          if (!text) { out.addChild(new Text(dim('用法：/note 这里少了分页'))); return; }
+          if (!text) { show('用法：/note 这里少了分页'); return; }
           const r = addNote({ home: opt.home, text });
-          out.addChild(new Text(dim(`已记下（run=${r.runId}）`)));
+          show(`已记下（run=${r.runId}）`);
         },
       });
-      if (handled) return;
+      if (!handled) await runAsk(text);
+    } catch (e) {
+      out.addChild(new Text(red('失败：') + String((e as Error).message).slice(0, 300)));
+    } finally {
+      busy = false;
+      tui.requestRender();
     }
-    await runAsk(text);
   };
 
   tui.addInputListener((data: string) => {
     if (!matchesKey(data, 'ctrl+c')) return;
-    if (busy && ctl) {
+    if (ctl) {
       ctl.abort();
       out.addChild(new Text(yellow('[中断] 正在收尾…')));
-      tui.requestRender?.();
-      return { consume: true } as any;
+      tui.requestRender();
+    } else if (!busy) {
+      void editor.onSubmit?.('/exit');
     }
-    // 空闲时 Ctrl-C = 退出（先收尾会话，避免 sqlite 半写）
-    void opt.onExit?.().then(() => { tui.stop(); process.exit(0); });
-    return { consume: true } as any;
+    return { consume: true };
   });
 
   tui.start();
