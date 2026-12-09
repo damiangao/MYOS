@@ -80,7 +80,15 @@ export async function main(argv: string[]): Promise<number> {
       const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
       const ref = profile.tiers[tier];
       if (!ref) { process.stderr.write(`tier ${tier} 未配置模型\n`); return 3; }
+      const abortCtl = new AbortController();
+      const onSigint = () => {
+        process.stderr.write('\n[中断] 正在收尾……\n');
+        abortCtl.abort();
+      };
+      process.on('SIGINT', onSigint);
+
       const r = await runInHarness({
+        signal: abortCtl.signal,
         home: flag('--home') ?? home(),
         cwd: flag('--dir') ?? process.cwd(),
         input: message,

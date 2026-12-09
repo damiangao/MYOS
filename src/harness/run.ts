@@ -31,13 +31,15 @@ export interface HarnessRunOptions {
   onProgress?: (p: Progress) => void;
   /** 记忆召回。**评测一律不传**（spec/memory.md §2），否则两臂输入不同、分数不可比 */
   memory?: MemoryProvider;
+  /** 中断信号：触发后调 conversation.abort()，run.finished 记 aborted（而不是硬杀） */
+  signal?: AbortSignal;
 }
 
 export interface HarnessRunResult {
   run_id: string;
   correlation_id: string;
   events: Event[];
-  status: 'ok' | 'failed' | 'timeout';
+  status: 'ok' | 'failed' | 'timeout' | 'aborted';
   answer: string;
   usage: unknown;
 }
@@ -91,6 +93,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
   });
 
   let status: HarnessRunResult['status'] = 'ok';
+  let aborted = false;
   let answer = '';
   let usage: unknown = null;
 
@@ -106,11 +109,21 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
 
     emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
 
+    // 中断：不是硬杀进程，而是让 durable 自己收尾——这样事件、usage、会话状态都还在
+    const onAbort = () => { aborted = true; void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
+    if (o.signal) {
+      if (o.signal.aborted) onAbort();
+      else o.signal.addEventListener('abort', onAbort, { once: true });
+    }
+
     const stopWatch = o.onProgress ? await watchProgress(conv, BACKGROUND_CONTEXT, o.onProgress) : null;
     const submission = await conv.submit({ type: 'input', content: prefix + o.input }, BACKGROUND_CONTEXT);
     const settled = (await withTimeout(submission.wait(BACKGROUND_CONTEXT), o.timeoutMs ?? 10 * 60 * 1000)) as any;
 
-    if (settled?.status !== 'done') {
+    if (aborted) {
+      status = 'aborted';
+      emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: 'aborted_by_user' } });
+    } else if (settled?.status !== 'done') {
       status = settled?.status === 'timeout' ? 'timeout' : 'failed';
       emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: settled?.reason ?? settled?.status ?? 'unknown' } });
     } else {
