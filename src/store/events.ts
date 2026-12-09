@@ -5,7 +5,8 @@ import { join } from 'node:path';
 export type EventType =
   | 'run.started' | 'node.started' | 'node.succeeded' | 'node.failed'
   | 'node.skipped' | 'artifact.written' | 'observation.captured'
-  | 'judgment.recorded' | 'score.recorded' | 'run.finished';
+  | 'judgment.recorded' | 'score.recorded' | 'context.compacted'
+  | 'run.finished';
 
 export interface Event {
   seq: number;

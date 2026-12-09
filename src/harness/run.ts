@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { Harness, AssistantEntry } from '@earendil-works/pi-durable';
+import { Harness, AssistantEntry, DEFAULT_COMPACTION_POLICY } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
@@ -33,6 +33,8 @@ export interface HarnessRunOptions {
   memory?: MemoryProvider;
   /** 中断信号：触发后调 conversation.abort()，run.finished 记 aborted（而不是硬杀） */
   signal?: AbortSignal;
+  /** 压缩策略覆盖；默认用 durable 的 DEFAULT_COMPACTION_POLICY */
+  compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
 }
 
 export interface HarnessRunResult {
@@ -67,6 +69,13 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     {
       models: o.models,
       registry,
+      // 上下文压缩：不配置就会用默认值，但我们要能看见它发生了（事件里记 compaction）
+      settings: {
+        compaction: {
+          ...DEFAULT_COMPACTION_POLICY,
+          ...(o.compaction ?? {}),
+        },
+      },
       // 不传 env，read/write/bash 就有定义但执行不了——工具等于不存在。
       env: (target) => new NodeExecutionEnv({ cwd: target.cwd ?? o.cwd }),
     },
@@ -116,7 +125,13 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
       else o.signal.addEventListener('abort', onAbort, { once: true });
     }
 
-    const stopWatch = o.onProgress ? await watchProgress(conv, BACKGROUND_CONTEXT, o.onProgress) : null;
+    const onProgress = (p: Progress) => {
+      if (p.kind === 'compacted') {
+        emit({ type: 'context.compacted', payload: { trigger: p.trigger, blocking: p.blocking, attempt: p.attempt } });
+      }
+      o.onProgress?.(p);
+    };
+    const stopWatch = o.onProgress ? await watchProgress(conv, BACKGROUND_CONTEXT, onProgress) : null;
     const submission = await conv.submit({ type: 'input', content: prefix + o.input }, BACKGROUND_CONTEXT);
     const settled = (await withTimeout(submission.wait(BACKGROUND_CONTEXT), o.timeoutMs ?? 10 * 60 * 1000)) as any;
 
