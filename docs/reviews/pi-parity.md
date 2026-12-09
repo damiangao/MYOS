@@ -111,7 +111,7 @@ pi 的态度是对的（`security.md` 原话）：
 |---|---|---|
 | MCP | ✅ 含 OAuth、工具暴露控制 | ❌ |
 | skills | ✅ | ✅ 已对齐（渐进披露） |
-| 自定义工具/扩展 | ✅ TypeScript 扩展 | ⚠️ 只能改源码 |
+| 自定义工具/扩展 | ✅ TypeScript 扩展 | ✅ `.myos/extensions/*.mjs` + `/reload`（2026-12-09） |
 | 子 agent | ✅ 扩展生态 | ❌ |
 | RPC / SDK 供他人接入 | ✅ 两种 | ❌ |
 

@@ -85,7 +85,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     trustProjectSkills: !trust.hasProtected || trust.granted,
     rules: [projectRules, o.policy?.rules ?? ''].filter(Boolean).join('\n\n'),
   };
-  const { registry, extensions, extensionNames } = buildRegistry(policy);
+  const { registry, extensions, extensionNames, external, externalErrors } = await buildRegistry(policy);
 
   mkdirSync(join(o.home, 'harness'), { recursive: true });
   const harness = await Harness.open(
@@ -126,6 +126,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
           model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
           context_file: ctxFile?.path,
       trust: { granted: trust.granted, source: trust.source, has_protected: trust.hasProtected },
+      external_extensions: external, external_extension_errors: externalErrors,
           state_file: state ? { path: state.path, lines: state.lines, over_limit: state.overLimit } : null,
           memory: recall
             ? { on: true, provider: opts.memory?.name, entries: recall.entries.length, chars: recall.chars, truncated: recall.truncated, uris: recall.entries.map((e) => e.uri) }

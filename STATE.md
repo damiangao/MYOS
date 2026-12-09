@@ -39,6 +39,8 @@ myos               # TUI；myos --plain 无界面
 - Node 类型剥离不支持构造函数参数属性
 - `--version` 静态 import harness 会让启动从 20ms 涨到 260ms（必须懒加载）
 - npm link 装的是软链：入口检测必须比 realpath，否则静默不执行（`myos --version` 无输出）
+- `node --test <目录>` 不认目录（踩过 3 次）——一律用 glob `tests/unit/*.test.ts`
+- `ToolExecutionResult.output` 要 content 数组，不是字符串；用 `api.output()`
 
 ## 最近运行（机器生成，勿手改）
 

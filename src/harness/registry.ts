@@ -6,6 +6,7 @@ import { createRegistry, defineExtension, section, hook, ToolTask, type Registry
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools';
 import { discoverSkills, renderSkillList, createSkillTool } from './skills.ts';
 import { createSearchTools } from './tools-search.ts';
+import { loadExtensions } from './extensions.ts';
 
 export interface HarnessPolicy {
   /** recipe 带来的额外系统提示（分节渲染，只发送变化的部分以保住 prompt cache） */
@@ -26,7 +27,11 @@ const ALL_TOOLS = (cwd?: string) => [
   ...(cwd ? createSearchTools(cwd) : []),
 ];
 
-export function buildRegistry(policy: HarnessPolicy = {}): { registry: Registry; extensions: any[]; extensionNames: string[] } {
+export async function buildRegistry(policy: HarnessPolicy = {}): Promise<{
+  registry: Registry; extensions: any[]; extensionNames: string[];
+  external: { name: string; tools: string[]; path: string }[];
+  externalErrors: { path: string; message: string }[];
+}> {
   const registry = createRegistry();
   const allow = policy.tools?.length ? new Set(policy.tools) : null;
   const tools = ALL_TOOLS(policy.cwd).filter((t) => !allow || allow.has(t.name));
@@ -61,8 +66,24 @@ export function buildRegistry(policy: HarnessPolicy = {}): { registry: Registry;
       }),
     ],
   });
+  const extensions: any[] = [code, guard];
+  const extensionNames: string[] = [code.name, guard.name];
+
+  // 扩展点：让 agent 能给 MYOS 自己加工具（extensions.ts）
+  const ext = policy.cwd
+    ? await loadExtensions(policy.cwd, { allowProject: policy.trustProjectSkills !== false })
+    : { loaded: [], errors: [] };
+  const external: { name: string; tools: string[]; path: string }[] = [];
+  for (const e of ext.loaded) {
+    const ex = defineExtension({ name: `ext-${e.name}`, tools: e.tools });
+    registry.install(ex);
+    extensions.push(ex);
+    extensionNames.push(ex.name);
+    external.push({ name: e.name, tools: e.tools.map((t: any) => String(t?.name ?? '?')), path: e.path });
+  }
+
   registry.install(code);
   registry.install(guard);
 
-  return { registry, extensions: [code, guard], extensionNames: [code.name, guard.name] };
+  return { registry, extensions, extensionNames, external, externalErrors: ext.errors };
 }

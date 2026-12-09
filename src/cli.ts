@@ -274,6 +274,10 @@ export async function main(argv: string[]): Promise<number> {
         await reopen(n);
         return `已切到会话 #${n}`;
       },
+      reload: async () => {
+        await reopen(session.index);
+        return `已重新加载（扩展与 skills 已刷新，会话 #${session.index} 保留）`;
+      },
       trust: async () => {
         await trustMod.saveTrust(trust.saveDir ?? cwd, true);
         return `已记住：${trust.saveDir ?? cwd} 已受信任（下次启动生效）`;

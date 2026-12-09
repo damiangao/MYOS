@@ -43,11 +43,13 @@ export function findProtected(cwd: string): { dirs: string[]; saveDir?: string }
   const dirs: string[] = [];
   let dir = resolve(cwd);
   for (let i = 0; i < 8; i++) {
-    for (const rel of ['skills', '.claude/skills', '.agents/skills']) {
+    for (const rel of ['skills', '.claude/skills', '.agents/skills', '.myos/extensions']) {
       const p = join(dir, rel);
       if (!existsSync(p) || !statSync(p).isDirectory()) continue;
-      const hasSkill = readdirSync(p).some((e) => existsSync(join(p, e, 'SKILL.md')));
-      if (hasSkill) dirs.push(p);
+      const hasThing = readdirSync(p).some((e) =>
+        rel === '.myos/extensions' ? /\.(ts|js|mjs)$/.test(e) : existsSync(join(p, e, 'SKILL.md')),
+      );
+      if (hasThing) dirs.push(p);
     }
     const parent = dirname(dir);
     if (parent === dir) break;

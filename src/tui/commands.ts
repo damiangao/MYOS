@@ -32,6 +32,8 @@ export interface SlashContext {
   configure: (change: { model?: string; thinking?: string }) => Promise<string>;
   /** 记住这个目录的信任决定（/trust） */
   trust: () => Promise<string>;
+  /** 重新加载扩展与 skills（/reload） */
+  reload: () => Promise<string>;
 }
 
 export const HELP = `命令：
@@ -39,6 +41,7 @@ export const HELP = `命令：
   /resume <n>      切到第 n 个会话（0 开始）
   /model <tier>    换模型档位（weak / strong）
   /thinking <lvl>  改思考等级（off / low / medium / high）
+  /reload          重新加载扩展与 skills（写完新工具后用）
   /trust           记住这个目录的项目信任（下次不再跳过项目级 skills）
   /note <一句话>   记下判断（「这不对」）——绑定到最近一次运行，原文不改
   /init            让 agent 读仓库并写 AGENTS.md（不覆盖已有内容）
@@ -54,6 +57,7 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
   switch (cmd) {
     case 'note': c.note(rest.join(' ').trim()); return true;
     case 'trust': await c.trust(); return true;
+    case 'reload': await c.reload(); return true;
     case 'new': await c.newSession(); return true;
     case 'resume': {
       const n = Number(rest[0]);
