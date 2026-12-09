@@ -56,6 +56,8 @@ test('丢弃后的 verdicts 仍能算出分数', () => {
   ]});
   const r = parseJudgeOutput(raw, rubric, allowed);
   const s = scoreRun(rubric, r.verdicts);
-  assert.equal(s.unknownRate, 0.6);   // 只剩 pagination(2)，其余 3 权重为 unknown
+  const total = rubric.items.reduce((a, i) => a + i.weight, 0);
+  const w = rubric.items.find((i) => i.id === 'pagination')!.weight;
+  assert.equal(s.unknownRate, (total - w) / total);
   assert.equal(s.score, null);
 });

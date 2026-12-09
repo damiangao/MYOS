@@ -9,7 +9,7 @@ const load = () => parseRubric(readFileSync(new URL('../../evalsets/rubrics/deli
 
 test('示例 rubric 解析通过', () => {
   const r = load();
-  assert.equal(r.items.length, 3);
+  assert.ok(r.items.length >= 6, '条目少于 6 时单条 unknown 的权重占比过大');
   assert.equal(r.items[0].weight, 2);
 });
 
@@ -25,18 +25,25 @@ test('缺 evidence 被拒绝（没有证据规则就拒不了编造）', () => {
 
 test('unknown 不计入分母，但过多则判无效', () => {
   const r = load();
-  const s1 = scoreRun(r, { pagination: { value: 'met' }, empty_state: { value: 'not_met' }, deploy_order: { value: 'unknown' } });
-  assert.equal(s1.unknownRate, 0.4);      // 权重 2/(2+1+2)
-  assert.equal(s1.score, null);            // 超过 30% → 无效
+  const total = r.items.reduce((s, i) => s + i.weight, 0);
+  const w = (id: string) => r.items.find((i) => i.id === id)!.weight;
 
-  const s2 = scoreRun(r, { pagination: { value: 'met' }, empty_state: { value: 'not_met' }, deploy_order: { value: 'met' } });
+  // 只判一条、其余未知 → 未知占比远大于 30% → 无效
+  const s1 = scoreRun(r, { pagination: { value: 'met' } });
+  assert.equal(s1.unknownRate, (total - w('pagination')) / total);
+  assert.equal(s1.score, null);
+
+  // 全部可判：只有 empty_state 不满足
+  const all = Object.fromEntries(r.items.map((i) => [i.id, { value: i.id === 'empty_state' ? 'not_met' : 'met' }]));
+  const s2 = scoreRun(r, all as any);
   assert.equal(s2.unknownRate, 0);
-  assert.equal(s2.score, (2 + 0 + 2) / 5);
+  assert.equal(s2.score, (total - w('empty_state')) / total);
 });
 
 test('零方差被标出（条目没有区分度）', () => {
   const r = load();
-  const s = scoreRun(r, { pagination: { value: 'met' }, empty_state: { value: 'met' }, deploy_order: { value: 'met' } });
+  const all = Object.fromEntries(r.items.map((i) => [i.id, { value: 'met' }]));
+  const s = scoreRun(r, all as any);
   assert.equal(s.degenerate, true);
   assert.equal(s.score, 1);
 });
