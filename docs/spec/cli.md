@@ -24,16 +24,16 @@
 
 ---
 
-## 1.1 第一次用（三步）
+## 1.1 用法：和 pi 一样
 
 ```bash
-cd /Users/damian/orca/workspaces/MYOS/manta
-./myos                        # 进 TUI（默认 weak=deepseek-flash）
+cd <你的项目>      # 项目目录就是 workspace
+myos               # 进 TUI
 ```
 
-- **只需要 weak 档**：deepseek 的 key 从 `~/.pi/agent/auth.json` 自动读，不用配。
-- **要用 strong/judge**：`export MYOS_NEXUS_KEY=<nexus 的 key>`，否则会明确报「tier strong 不可用」而不是莫名失败。
-- 仓库根有 `./myos` 启动器，**从任何目录都能跑**（profile 与依赖按包根解析，不看 cwd）。
+- 安装一次（仓库里执行 `npm link`），之后从任何项目目录都能用 `myos`。
+- **cwd 决定 workspace**：会话、事件、STATE.md 都按这个目录来。
+- 只用 weak 档（deepseek）时不需要配任何 key；用 strong/judge 才 `export MYOS_NEXUS_KEY=…`。
 
 ## 2. 输出约定
 

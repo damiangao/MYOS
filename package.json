@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "bin": {
-    "myos": "src/cli.ts"
+    "myos": "./src/cli.ts"
   },
   "scripts": {
     "test": "node --test 'spec/*.test.ts' 'tests/unit/*.test.ts'",
@@ -28,5 +28,12 @@
     "@earendil-works/chord": "^1.8.0",
     "@earendil-works/pi-durable": "^1.8.0",
     "@earendil-works/pi-tui": "^1.8.0"
-  }
+  },
+  "files": [
+    [
+      "src",
+      "profiles",
+      "docs"
+    ]
+  ]
 }

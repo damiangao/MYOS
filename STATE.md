@@ -14,6 +14,13 @@
 - [ ] 覆盖率统计（`myos ls` 有了，但没按天算）
 - [ ] MCP（用量最低，计划接现成）
 
+## 用法（人写）
+
+```bash
+cd <项目>          # 和 pi 一样：cwd 就是 workspace
+myos               # TUI；myos --plain 无界面
+```
+
 ## 已知坑（人写）
 
 - pi-durable 的 `extensions`/`tools` 要传**对象**不是名字，传名字报 `non-JSON undefined`
@@ -22,6 +29,7 @@
 - 并发不能共享同一个 sqlite（每个 run 独立 home）
 - Node 类型剥离不支持构造函数参数属性
 - `--version` 静态 import harness 会让启动从 20ms 涨到 260ms（必须懒加载）
+- npm link 装的是软链：入口检测必须比 realpath，否则静默不执行（`myos --version` 无输出）
 
 ## 最近运行（机器生成，勿手改）
 

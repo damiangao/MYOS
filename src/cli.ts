@@ -3,7 +3,7 @@
  * MYOS CLI 入口。启动不得发起任何网络请求（--version < 200ms）。
  * 退出码（spec/cli.md §3）：0 成功 / 1 检查未通过 / 2 用法 / 3 环境 / 4 预算 / 5 输入无效
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { parseRecipe } from './core/parse.ts';
@@ -256,6 +256,18 @@ export async function main(argv: string[]): Promise<number> {
   return 2;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// 通过 npm link 调用时，argv[1] 是软链路径、import.meta.url 是真路径，直接比会不相等 → 什么都不执行
+function isEntrypoint(): boolean {
+  const arg = process.argv[1];
+  if (!arg) return false;
+  const self = fileURLToPath(import.meta.url);
+  try {
+    return realpathSync(arg) === realpathSync(self);
+  } catch {
+    return arg === self;
+  }
+}
+
+if (isEntrypoint()) {
   main(process.argv).then((c) => process.exit(c));
 }
