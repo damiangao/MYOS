@@ -19,6 +19,7 @@ export interface ChatTuiOptions {
     newSession: () => Promise<string>;
     resume: (n: number) => Promise<string>;
     configure: (c: { model?: string; thinking?: string }) => Promise<string>;
+    trust: () => Promise<string>;
   };
   /** 处理一句话，返回最终答案；onProgress 用于增量输出 */
   ask: (text: string, onProgress: (delta: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
@@ -81,6 +82,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
         help: () => out.addChild(new Text(HELP)),
         newSession: async () => { out.addChild(new Text(dim((await opt.ctx?.newSession()) ?? '不支持'))); },
         resume: async (n) => { out.addChild(new Text(dim((await opt.ctx?.resume(n)) ?? '不支持'))); },
+        trust: async () => { out.addChild(new Text(dim((await opt.ctx?.trust()) ?? '不支持'))); },
         configure: async (c) => { out.addChild(new Text(dim((await opt.ctx?.configure(c)) ?? '不支持'))); },
         note: (text) => {
           if (!text) { out.addChild(new Text(dim('用法：/note 这里少了分页'))); return; }

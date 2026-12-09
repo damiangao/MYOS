@@ -13,6 +13,7 @@ export interface PlainOptions {
     newSession: () => Promise<string>;
     resume: (n: number) => Promise<string>;
     configure: (c: { model?: string; thinking?: string }) => Promise<string>;
+    trust: () => Promise<string>;
   };
   ask: (text: string, onDelta: (d: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => Promise<void> | void;
@@ -38,6 +39,7 @@ export async function startPlain(o: PlainOptions): Promise<void> {
         help: () => process.stdout.write(HELP + '\n'),
         newSession: async () => { process.stdout.write(((await o.ctx?.newSession()) ?? '不支持') + '\n'); },
         resume: async (n) => { process.stdout.write(((await o.ctx?.resume(n)) ?? '不支持') + '\n'); },
+        trust: async () => { process.stdout.write(((await o.ctx?.trust()) ?? '不支持') + '\n'); },
         configure: async (c) => { process.stdout.write(((await o.ctx?.configure(c)) ?? '不支持') + '\n'); },
         note: (text) => {
           if (!text) { process.stdout.write('用法：/note 这里少了分页\n'); return; }

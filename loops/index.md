@@ -38,3 +38,4 @@
 | 0228 | 判断采集（燃料入口） | closed | 0 | 0 | ~40min |
 | 0229 | OTLP 导出（Langfuse/TLS） | closed（面板未验证） | 0 | 0 | ~45min |
 | 0230 | 会话内 /new /resume /model /thinking | closed | 0 | 0 | ~40min |
+| 0231 | 项目信任 + 诚实边界 | closed | 0 | 0 | ~40min |

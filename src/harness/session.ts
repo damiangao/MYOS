@@ -20,6 +20,7 @@ import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
 import { currentSession, sessionDbPath } from './home.ts';
+import { resolveTrust, type TrustDecision } from './trust.ts';
 import { configFromEnv, exportTraces } from '../telemetry/otlp.ts';
 
 export interface OpenSessionOptions {
@@ -32,6 +33,9 @@ export interface OpenSessionOptions {
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
   /** 用哪个会话库文件（默认 currentSession） */
   index?: number;
+  /** 项目信任覆盖（--approve / --no-approve）；省略时按 trust.json 或默认拒绝 */
+  approve?: boolean;
+  noApprove?: boolean;
 }
 
 export interface AskOptions {
@@ -74,9 +78,11 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   const ctxFile = loadContext(o.cwd);
   const projectRules = renderContext(ctxFile);
   const state = readState(o.cwd);
+  const trust: TrustDecision = resolveTrust(o.cwd, { approve: o.approve, noApprove: o.noApprove });
   const policy: HarnessPolicy = {
     ...o.policy,
     cwd: o.cwd,
+    trustProjectSkills: !trust.hasProtected || trust.granted,
     rules: [projectRules, o.policy?.rules ?? ''].filter(Boolean).join('\n\n'),
   };
   const { registry, extensions, extensionNames } = buildRegistry(policy);
@@ -119,6 +125,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
           via: 'session', driver: 'myos-harness', cwd: o.cwd,
           model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
           context_file: ctxFile?.path,
+      trust: { granted: trust.granted, source: trust.source, has_protected: trust.hasProtected },
           state_file: state ? { path: state.path, lines: state.lines, over_limit: state.overLimit } : null,
           memory: recall
             ? { on: true, provider: opts.memory?.name, entries: recall.entries.length, chars: recall.chars, truncated: recall.truncated, uris: recall.entries.map((e) => e.uri) }

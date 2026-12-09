@@ -247,6 +247,7 @@ export async function main(argv: string[]): Promise<number> {
     }
     let session = await openSession({
       home: projHome, cwd, models,
+      approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'),
       model: { provider: ref.provider, modelId: ref.model },
     });
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
@@ -272,6 +273,10 @@ export async function main(argv: string[]): Promise<number> {
         if (!exists.includes(n)) return `没有会话 #${n}（现有：${exists.join(', ') || '无'}）`;
         await reopen(n);
         return `已切到会话 #${n}`;
+      },
+      trust: async () => {
+        await trustMod.saveTrust(trust.saveDir ?? cwd, true);
+        return `已记住：${trust.saveDir ?? cwd} 已受信任（下次启动生效）`;
       },
       configure: async (change: { model?: string; thinking?: string }) => {
         const patch: any = {};
@@ -304,6 +309,12 @@ export async function main(argv: string[]): Promise<number> {
       return { ok: r.status === 'ok', text: r.answer, note: `${r.run_id} ${r.status}` };
     };
     const initialized = (await import('node:fs')).existsSync((await import('node:path')).join(cwd, 'AGENTS.md'));
+    const trustMod = await import('./harness/trust.ts');
+    const trust = trustMod.resolveTrust(cwd, { approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve') });
+    if (trust.hasProtected && !trust.granted) {
+      process.stdout.write(`这个目录有项目级 skills（${trust.protectedPaths.length} 处），未获信任，已跳过。\n`);
+      process.stdout.write(`授权：myos --approve（本次）或 /trust（记住这个目录）\n`);
+    }
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
     if (!initialized) {
       process.stdout.write('这个目录还没有 AGENTS.md（agent 缺少项目上下文）。输入 /init 会让模型读仓库后生成。\n');

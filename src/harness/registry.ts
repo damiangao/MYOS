@@ -16,6 +16,8 @@ export interface HarnessPolicy {
   denyShell?: string[];
   /** 从中发现 skills 的目录（通常是 cwd）；给了才启用 skill 工具与清单 */
   cwd?: string;
+  /** 项目级 skills 是否受信任（未授权时只用用户级） */
+  trustProjectSkills?: boolean;
 }
 
 const ALL_TOOLS = (cwd?: string) => [
@@ -34,7 +36,10 @@ export function buildRegistry(policy: HarnessPolicy = {}): { registry: Registry;
     .map((p) => new RegExp(p));
 
   // skills：清单进系统提示（便宜），正文靠 skill 工具按需取（渐进披露）
-  const skills = policy.cwd ? discoverSkills(policy.cwd) : [];
+  const all = policy.cwd ? discoverSkills(policy.cwd) : [];
+  const skills = policy.trustProjectSkills === false
+    ? all.filter((s) => !policy.cwd || !s.path.startsWith(policy.cwd + '/'))
+    : all;
   const skillList = renderSkillList(skills);
   if (skills.length) tools.push(createSkillTool(policy.cwd!) as any);
 
