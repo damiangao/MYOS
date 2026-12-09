@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 /**
  * MYOS CLI 入口。启动不得发起任何网络请求（--version < 200ms）。
  * 退出码（spec/cli.md §3）：0 成功 / 1 检查未通过 / 2 用法 / 3 环境 / 4 预算 / 5 输入无效
@@ -367,9 +367,11 @@ export async function main(argv: string[]): Promise<number> {
       process.stdout.write(`授权：myos --approve（本次）或 /trust（记住这个目录）\n`);
     }
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
+    // 提示交给界面渲染：先 write 再进 TUI 会在建屏时被清掉，看起来像刷了两遍
+    const hints: string[] = [];
     if (!initialized) {
-      process.stdout.write('这个目录还没有 AGENTS.md（agent 缺少项目上下文）。输入 /init 会让模型读仓库后生成。\n');
-      process.stdout.write('未初始化前不召回记忆——别处的记忆会冒充本项目的上下文。\n\n');
+      hints.push('这个目录还没有 AGENTS.md。输入 /init 让模型读仓库后生成。');
+      hints.push('未初始化前不召回记忆——别处的记忆会冒充本项目的上下文。');
     }
 
     if (rest.includes('--plain')) {
@@ -378,12 +380,20 @@ export async function main(argv: string[]): Promise<number> {
       return 0;
     }
 
-    startChatTui({
-      title, home: projHome, ctx: sessionCtx,
-      ask: askFn,
-      onExit: async () => { await session.close(); },
-    });
-    return 0;
+    try {
+      startChatTui({
+        title, hints, home: projHome, ctx: sessionCtx,
+        ask: askFn,
+        onExit: async () => { await session.close(); },
+      });
+    } catch (e) {
+      // 没有 TTY（管道、CI）时 TUI 起不来，别装作成功
+      process.stderr.write(`TUI 启动失败：${(e as Error).message}\n没有终端时用：myos --plain\n`);
+      return 3;
+    }
+    // TUI 自己负责退出（内部调 process.exit）。
+    // 这里必须挂住：否则 main 返回 0 → process.exit(0) 会把刚起来的界面立刻杀掉。
+    return await new Promise<number>(() => {});
   }
 
   usage();

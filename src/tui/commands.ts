@@ -39,7 +39,7 @@ export interface SlashContext {
 export const HELP = `命令：
   /new             开一个新会话
   /resume <n>      切到第 n 个会话（0 开始）
-  /model <tier>    换模型档位（weak / strong）
+  /model [名字]    换模型（weak / strong / opus / provider/model；不带参数列全部）
   /thinking <lvl>  改思考等级（off / low / medium / high）
   /reload          重新加载扩展与 skills（写完新工具后用）
   /trust           记住这个目录的项目信任（下次不再跳过项目级 skills）

@@ -12,6 +12,8 @@ import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
 
 export interface ChatTuiOptions {
+  /** 启动提示（未初始化、信任未授予等），进界面后显示，避免建屏时被清掉 */
+  hints?: string[];
   title: string;
   /** 判断写到哪个项目 home */
   home: string;
@@ -34,6 +36,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
 
   tui.addChild(new Text(cyan(opt.title)));
   tui.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断当前回答 · 空行两次退出'), 1, 0));
+  for (const h of opt.hints ?? []) tui.addChild(new Text(yellow(h), 1, 0));
   tui.addChild(out);
   tui.addChild(editor);
   tui.setFocus(editor);
@@ -52,7 +55,8 @@ export function startChatTui(opt: ChatTuiOptions): void {
     out.addChild(new Text(dim('你 ▸ ') + text.slice(0, 200)));
     const live = new Markdown('', 1, 0, markdownTheme as any);
     out.addChild(live);
-    const loader = new Loader(dim('思考中…'), tui);
+    // 构造签名：new Loader(ui, spinnerColorFn, messageColorFn, message?)
+    const loader = new Loader(tui, dim, dim, '思考中…');
     out.addChild(loader as any);
 
     let acc = '';
@@ -63,6 +67,10 @@ export function startChatTui(opt: ChatTuiOptions): void {
         tui.requestRender?.();
       }, ctl.signal);
       loader.stop?.();
+      // 兜底：没拿到流式增量时（有些模型/代理不吐 delta）直接把最终答案放进去，
+      // 否则界面上一片空白，看着像卡死了
+      if (!acc.trim() && r.text) { live.setText(r.text); tui.requestRender?.(); }
+      else if (r.text && !r.text.startsWith(acc)) { live.setText(r.text); tui.requestRender?.(); }
       if (r.note) out.addChild(new Text(dim(r.note)));
     } catch (e) {
       loader.stop?.();
