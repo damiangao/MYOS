@@ -24,6 +24,17 @@
 
 ---
 
+## 1.1 第一次用（三步）
+
+```bash
+cd /Users/damian/orca/workspaces/MYOS/manta
+./myos                        # 进 TUI（默认 weak=deepseek-flash）
+```
+
+- **只需要 weak 档**：deepseek 的 key 从 `~/.pi/agent/auth.json` 自动读，不用配。
+- **要用 strong/judge**：`export MYOS_NEXUS_KEY=<nexus 的 key>`，否则会明确报「tier strong 不可用」而不是莫名失败。
+- 仓库根有 `./myos` 启动器，**从任何目录都能跑**（profile 与依赖按包根解析，不看 cwd）。
+
 ## 2. 输出约定
 
 - 默认人类可读，`--json` 输出机器可读（同一份数据）。

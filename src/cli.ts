@@ -18,6 +18,11 @@ export function version(): string {
   return (JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')) as { version: string }).version;
 }
 
+/** profile 相对包根解析，不依赖用户在哪个目录执行 */
+export function defaultProfilePath(): string {
+  return join(here, '..', 'profiles', 'default.yaml');
+}
+
 export function home(): string {
   return process.env.MYOS_HOME ?? join(process.env.HOME ?? '.', '.myos');
 }
@@ -78,17 +83,23 @@ export async function main(argv: string[]): Promise<number> {
     let streamed = '';
     if (!driverName) {
       // 懒加载：harness 会把 pi-durable / pi-ai 整包拖进来，静态 import 会让 --version 从 20ms 涨到 260ms
-      const [{ runInHarness }, { loadProfile }, { buildModels }, { OpenVikingMemory }, home] = await Promise.all([
+      const [{ runInHarness }, { loadProfile }, { buildModels, explainUnavailable }, { OpenVikingMemory }, home] = await Promise.all([
         import('./harness/run.ts'), import('./harness/profile.ts'),
         import('./harness/models.ts'), import('./harness/memory.ts'), import('./harness/home.ts'),
       ]);
       const cwd = flag('--dir') ?? process.cwd();
       const projHome = flag('--home') ?? home.projectHome(cwd);
       if (rest.includes('--new')) home.bumpSession(projHome);
-      const profile = loadProfile(flag('--profile') ?? 'profiles/default.yaml');
+      const profile = loadProfile(flag('--profile') ?? defaultProfilePath());
       const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
       const ref = profile.tiers[tier];
       if (!ref) { process.stderr.write(`tier ${tier} 未配置模型\n`); return 3; }
+      const modelsChat = buildModels(profile);
+      if (!modelsChat.getModel(ref.provider, ref.model)) {
+        const why = explainUnavailable(modelsChat, ref.provider) ?? '未注册';
+        process.stderr.write(`tier ${tier} 不可用（${ref.provider}）：${why}\n`);
+        return 3;
+      }
       const abortCtl = new AbortController();
       const onSigint = () => {
         process.stderr.write('\n[中断] 正在收尾……\n');
@@ -102,7 +113,7 @@ export async function main(argv: string[]): Promise<number> {
         cwd,
         input: message,
         model: { provider: ref.provider, modelId: ref.model },
-        models: buildModels(profile),
+        models: modelsChat,
         // chat 默认开记忆；--no-memory 关掉（做对照实验时必须关）
         memory: rest.includes('--no-memory') ? undefined : new OpenVikingMemory(),
         onProgress: (p) => {
@@ -195,7 +206,7 @@ export async function main(argv: string[]): Promise<number> {
       import('./tui/chat.ts'), import('./harness/session.ts'), import('./harness/profile.ts'),
       import('./harness/models.ts'), import('./harness/memory.ts'), import('./harness/home.ts'),
     ]);
-    const profile = loadProfile(flag('--profile') ?? 'profiles/default.yaml');
+    const profile = loadProfile(flag('--profile') ?? defaultProfilePath());
     const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
     const ref = profile.tiers[tier];
     if (!ref) { process.stderr.write(`tier ${tier} 未配置模型\n`); return 3; }
@@ -203,8 +214,14 @@ export async function main(argv: string[]): Promise<number> {
     const projHome = flag('--home') ?? homeMod.projectHome(cwd);
     if (rest.includes('--new')) homeMod.bumpSession(projHome);
 
+    const models = buildModels(profile);
+    if (!models.getModel(ref.provider, ref.model)) {
+      const why = (await import('./harness/models.ts')).explainUnavailable(models, ref.provider) ?? '未注册';
+      process.stderr.write(`tier ${tier} 不可用（${ref.provider}）：${why}\n`);
+      return 3;
+    }
     const session = await openSession({
-      home: projHome, cwd, models: buildModels(profile),
+      home: projHome, cwd, models,
       model: { provider: ref.provider, modelId: ref.model },
     });
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();

@@ -78,7 +78,15 @@ function makeCredentialStore(keys: Map<string, string>) {
   } as any;
 }
 
+/** 未注册的 provider 及原因（缺密钥/协议不支持），用于给出可操作的报错而不是 "模型不存在" */
+const unavailable = new WeakMap<object, Map<string, string>>();
+
+export function explainUnavailable(models: Models, provider: string): string | undefined {
+  return unavailable.get(models)?.get(provider);
+}
+
 export function buildModels(profile: Profile): Models {
+  const missing = new Map<string, string>();
   const refs0 = allRefs(profile);
   const keys = new Map<string, string>();
   for (const r of refs0) {
@@ -87,6 +95,7 @@ export function buildModels(profile: Profile): Models {
     if (k) keys.set(r.provider, k);
   }
   const models = createModels({ credentials: makeCredentialStore(keys) });
+  unavailable.set(models, missing);
   const refs = allRefs(profile);
 
   // 1) 内置 provider：按需注册
@@ -99,7 +108,11 @@ export function buildModels(profile: Profile): Models {
   // 2) 直连中转：按 (provider, baseUrl) 分组，自定义 provider
   for (const ref of refs.filter((r) => r.baseUrl)) {
     const key = readKey(ref);
-    if (!key) throw new Error(`${ref.provider} 缺密钥：请设置 ${ref.apiKeyEnv ?? ref.provider.toUpperCase() + '_API_KEY'}`);
+    if (!key) {
+      // 不整体报错：只用 weak 档时不该被 strong 的密钥卡住
+      missing.set(ref.provider, `缺密钥：请设置 ${ref.apiKeyEnv ?? ref.provider.toUpperCase() + '_API_KEY'}`);
+      continue;
+    }
     const anthropic = ref.protocol === 'anthropic';
     const provider = createProvider({
       id: ref.provider,
