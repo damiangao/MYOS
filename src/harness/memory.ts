@@ -21,7 +21,13 @@ export interface MemoryProvider {
   recall(query: string, limit: number, timeoutMs?: number): Promise<MemoryRecall>;
 }
 
-export const BUDGET = { maxEntries: 5, maxChars: 4000, maxEntryChars: 1200 };
+export const BUDGET = {
+  maxEntries: 5,
+  maxChars: 4000,
+  maxEntryChars: 1200,
+  /** 相关性门槛：低于它就不算召回。空项目里没有相关记忆时，宁可什么都不给。 */
+  minScore: 0.35,
+};
 
 const EMPTY = (error?: string): MemoryRecall => ({ entries: [], chars: 0, truncated: false, error });
 
@@ -64,11 +70,12 @@ export class OpenVikingMemory implements MemoryProvider {
 
   async recall(query: string, limit = BUDGET.maxEntries, timeoutMs = 20_000): Promise<MemoryRecall> {
     return new Promise((resolve) => {
-      execFile(this.bin, ['find', '-n', String(limit), '--context-type', 'memory', query], { timeout: timeoutMs, maxBuffer: 1 << 20 },
+      execFile(this.bin, ['find', '-n', String(limit), '--context-type', 'memory', '-t', String(BUDGET.minScore), query], { timeout: timeoutMs, maxBuffer: 1 << 20 },
         (err, stdout) => {
           if (err) return resolve(EMPTY(err.message.slice(0, 200)));
-          const entries = parseOvFind(stdout);
-          if (!entries.length) return resolve(EMPTY('no results'));
+          // 再过一道门槛：命令行阈值之外，客户端也过滤一次（防止后端忽略 -t）
+          const entries = parseOvFind(stdout).filter((e) => e.score >= BUDGET.minScore);
+          if (!entries.length) return resolve(EMPTY('no relevant results'));
           resolve(clip(entries));
         });
     });

@@ -32,3 +32,4 @@
 | 0222 | 覆盖率统计（双口径） | closed | 0 | 0 | ~35min |
 | 0223 | TUI + 长驻会话 | closed（TUI 待人工验证） | 0 | 0 | ~45min |
 | 0224 | 启动器 + 按需密钥 | closed | 0 | 0 | ~20min |
+| 0225 | 空项目行为 + myos init | closed | 0 | 0 | ~30min |

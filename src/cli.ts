@@ -33,6 +33,7 @@ function usage(): void {
   myos check <recipe.yaml>
   myos run <recipe.yaml> [--input <json>] [--home <dir>]
   myos show <run_id> [--home <dir>]
+  myos init                      给当前目录搭骨架（AGENTS.md / STATE.md / .gitignore）
   myos ls                        列出各项目的最近一次会话
   myos state [--write]           查看 / 更新 STATE.md 的机器段
   myos coverage [--days N]       覆盖率（MYOS 活跃时长 / 总活跃时长）
@@ -72,6 +73,15 @@ export async function main(argv: string[]): Promise<number> {
     const r = await runRecipe(recipe, input, store);
     process.stdout.write(`${r.run_id} ${r.status}\n`);
     return r.status === 'ok' ? 0 : 1;
+  }
+
+  if (cmd === 'init') {
+    const { initProject } = await import('./harness/init.ts');
+    const r = initProject(flag('--dir') ?? process.cwd());
+    for (const p of r.created) process.stdout.write(`创建 ${p}\n`);
+    for (const p of r.existed) process.stdout.write(`已存在，跳过 ${p}\n`);
+    if (!r.created.length) process.stdout.write('这个目录已经初始化过了\n');
+    return 0;
   }
 
   if (cmd === 'chat') {
@@ -231,12 +241,19 @@ export async function main(argv: string[]): Promise<number> {
       const r = await session.ask(text, {
         signal,
         onProgress: (p) => { if (p.kind === 'text') onProgress(p.text); },
-        memory: first ? memory : undefined,   // 记忆只在开场召回一次
+        // 记忆只在开场召回一次；且**未初始化的项目不召回**（spec/memory.md §2.1）
+        memory: first && initialized ? memory : undefined,
       });
       first = false;
       return { ok: r.status === 'ok', text: r.answer, note: `${r.run_id} ${r.status}` };
     };
+    const { isInitialized } = await import('./harness/init.ts');
+    const initialized = isInitialized(cwd);
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
+    if (!initialized) {
+      process.stdout.write('这个目录还没有 AGENTS.md / STATE.md（agent 缺少项目上下文）。可以运行 `myos init` 生成骨架。\n');
+      process.stdout.write('未初始化前不召回记忆——别处的记忆会冒充本项目的上下文。\n\n');
+    }
 
     if (rest.includes('--plain')) {
       const { startPlain } = await import('./tui/plain.ts');
