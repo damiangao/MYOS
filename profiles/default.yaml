@@ -37,5 +37,23 @@ judge_calibrate:
   baseUrl: https://nexusacc.itssx.com/api/claude_code/mixed_cc_pro_max
   apiKeyEnv: MYOS_NEXUS_KEY
 
+# 可直接 /model 选中的命名模型（不占档位，供临时切换）
+models:
+  opus:
+    provider: nexus-opus
+    model: claude-opus-5-5
+    protocol: anthropic
+    baseUrl: https://nexusacc.itssx.com/api/claude_code/mixed_cc_pro_max
+    apiKeyEnv: MYOS_NEXUS_KEY
+  sol:
+    provider: nexus-codex
+    model: gpt-6.2-sol
+    protocol: openai
+    baseUrl: https://nexusacc.itssx.com/api/codex/codex
+    apiKeyEnv: MYOS_NEXUS_KEY
+  flash:
+    provider: deepseek
+    model: deepseek-flash
+
 # 为什么 judge 必须换族：judge 偏爱自己的输出。若 judge 与某档同族，
 # 「强档分高」可能只是自我偏好。这条由 src/harness/profile.ts 机械检查。

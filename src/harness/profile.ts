@@ -20,6 +20,8 @@ export interface Profile {
   device?: string;
   tiers: Record<Tier, ModelRef | null>;
   judge: ModelRef;
+  /** 额外命名模型：不在档位里，但可以被 /model 直接选中（例如 opus） */
+  models?: Record<string, ModelRef>;
   /** 可选：贵但更可靠的校准用 judge，不参与日常打分 */
   judge_calibrate?: ModelRef;
 }
@@ -67,6 +69,39 @@ export function loadProfile(path: string): Profile {
   const problems = validateProfile(p);
   if (problems.length) throw new Error(problems.map((x) => `[${x.code}] ${x.message}`).join('\n'));
   return p;
+}
+
+/**
+ * 把一个名字解析成具体模型。支持三种写法（与 pi 的 /model 对齐）：
+ *   weak / strong            → 档位
+ *   opus / claude             → profile.models 里的命名模型
+ *   provider/modelId          → 直接指定（需已注册）
+ */
+export function resolveModelName(p: Profile, name: string): { ref: ModelRef; kind: 'tier' | 'named' | 'direct' } | undefined {
+  const n = name?.trim();
+  if (!n) return undefined;
+  if (n in p.tiers) {
+    const ref = p.tiers[n as Tier];
+    return ref ? { ref, kind: 'tier' } : undefined;
+  }
+  if (p.models && p.models[n]) return { ref: p.models[n], kind: 'named' };
+  const i = n.indexOf('/');
+  if (i > 0) {
+    return { ref: { provider: n.slice(0, i), model: n.slice(i + 1) }, kind: 'direct' };
+  }
+  return undefined;
+}
+
+export function listModelNames(p: Profile): { name: string; ref: ModelRef; kind: string }[] {
+  const out: { name: string; ref: ModelRef; kind: string }[] = [];
+  for (const t of ['strong', 'weak', 'local'] as const) {
+    const r = p.tiers[t];
+    if (r) out.push({ name: t, ref: r, kind: 'tier' });
+  }
+  for (const [name, r] of Object.entries(p.models ?? {})) out.push({ name, ref: r, kind: 'named' });
+  if (p.judge) out.push({ name: 'judge', ref: p.judge, kind: 'role' });
+  if (p.judge_calibrate) out.push({ name: 'judge_calibrate', ref: p.judge_calibrate, kind: 'role' });
+  return out;
 }
 
 export function resolveTier(p: Profile, tier: Tier): ModelRef {

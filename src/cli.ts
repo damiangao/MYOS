@@ -285,18 +285,26 @@ export async function main(argv: string[]): Promise<number> {
       configure: async (change: { model?: string; thinking?: string }) => {
         const patch: any = {};
         if (change.model) {
-          const t = change.model as 'weak' | 'strong' | 'local';
-          const r = profile.tiers[t];
-          if (!r) return `没有这个档位：${change.model}（可选 weak / strong）`;
+          const prof = await import('./harness/profile.ts');
+          const hit = prof.resolveModelName(profile, change.model);
+          if (!hit) {
+            const names = prof.listModelNames(profile).map((x) => x.name).join(' / ');
+            return `没有这个名字：${change.model}\n可用：${names} 或 provider/model`;
+          }
+          const { ref: r } = hit;
           if (!models.getModel(r.provider, r.model)) {
             const why = (await import('./harness/models.ts')).explainUnavailable(models, r.provider) ?? '未注册';
-            return `档位 ${change.model} 不可用（${r.provider}）：${why}`;
+            return `模型不可用（${r.provider}/${r.model}）：${why}`;
           }
           patch.model = { provider: r.provider, modelId: r.model };
           activeModel = patch.model;
         }
         if (change.thinking) patch.thinkingLevel = change.thinking;
-        if (!patch.model && !patch.thinkingLevel) return '用法：/model weak|strong 或 /thinking off|low|medium|high';
+        if (!patch.model && !patch.thinkingLevel) {
+          const prof = await import('./harness/profile.ts');
+          const rows = prof.listModelNames(profile).map((x) => `  ${x.name.padEnd(16)} ${x.ref.provider}/${x.ref.model}  (${x.kind})`);
+          return '可用模型：\n' + rows.join('\n') + '\n用法：/model <名字|provider/model>';
+        }
         await session.configure(patch);
         return change.model ? `模型已切到 ${change.model}` : `思考等级已设为 ${change.thinking}`;
       },

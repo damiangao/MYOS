@@ -34,6 +34,7 @@ function allRefs(p: Profile): ModelRef[] {
   }
   out.push(p.judge);
   if (p.judge_calibrate) out.push(p.judge_calibrate);
+  for (const r of Object.values(p.models ?? {})) out.push(r);
   return out;
 }
 
