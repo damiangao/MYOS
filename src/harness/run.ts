@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { Harness, AssistantEntry } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import type { Models } from '@earendil-works/pi-ai';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
@@ -47,7 +48,12 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
 
   const harness = await Harness.open(
     await openNodeSqliteStorage(join(o.home, 'harness', 'session.sqlite')),
-    { models: o.models, registry },
+    {
+      models: o.models,
+      registry,
+      // 不传 env，read/write/bash 就有定义但执行不了——工具等于不存在。
+      env: (target) => new NodeExecutionEnv({ cwd: target.cwd ?? o.cwd }),
+    },
     BACKGROUND_CONTEXT,
   );
   harness.resume();
