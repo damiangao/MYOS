@@ -4,6 +4,7 @@
  */
 import { createRegistry, defineExtension, section, hook, ToolTask, type Registry } from '@earendil-works/pi-durable';
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools';
+import { discoverSkills, renderSkillList, createSkillTool } from './skills.ts';
 
 export interface HarnessPolicy {
   /** recipe 带来的额外系统提示（分节渲染，只发送变化的部分以保住 prompt cache） */
@@ -12,6 +13,8 @@ export interface HarnessPolicy {
   tools?: string[];
   /** 禁止的 shell 命令模式（正则源码）。命中即拦截，记 blocked。 */
   denyShell?: string[];
+  /** 从中发现 skills 的目录（通常是 cwd）；给了才启用 skill 工具与清单 */
+  cwd?: string;
 }
 
 const ALL_TOOLS = () => [createReadTool(), createWriteTool(), createEditTool(), createBashTool()];
@@ -25,10 +28,18 @@ export function buildRegistry(policy: HarnessPolicy = {}): { registry: Registry;
   const deny = (policy.denyShell ?? ['\\bgit\\s+push\\b', '\\bgit\\s+reset\\s+--hard\\b', '\\b(rm\\s+-rf\\s+/)\\b', '\\bdeploy\\b'])
     .map((p) => new RegExp(p));
 
+  // skills：清单进系统提示（便宜），正文靠 skill 工具按需取（渐进披露）
+  const skills = policy.cwd ? discoverSkills(policy.cwd) : [];
+  const skillList = renderSkillList(skills);
+  if (skills.length) tools.push(createSkillTool(policy.cwd!) as any);
+
   const code = defineExtension({ name: 'myos-tools', tools });
   const guard = defineExtension({
     name: 'myos-guard',
-    sections: [section('myos-rules', () => policy.rules ?? '', { tag: false })],
+    sections: [
+      section('myos-rules', () => policy.rules ?? '', { tag: false }),
+      section('skills', () => skillList, { tag: false }),
+    ],
     hooks: [
       hook(ToolTask, {
         beforeTool: (call: any) => {

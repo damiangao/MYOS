@@ -13,6 +13,7 @@ import type { Models } from '@earendil-works/pi-ai';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { loadContext, renderContext } from './workspace.ts';
+import { discoverSkills } from './skills.ts';
 import { currentSession, sessionDbPath } from './home.ts';
 import { watchProgress, type Progress } from './stream.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
@@ -61,6 +62,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
   const projectRules = renderContext(ctxFile);
   const policy: HarnessPolicy = {
     ...o.policy,
+    cwd: o.cwd,
     rules: [projectRules, o.policy?.rules ?? ''].filter(Boolean).join('\n\n'),
   };
   const { registry, extensions, extensionNames } = buildRegistry(policy);
@@ -95,6 +97,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
       via: 'harness', driver: 'myos-harness', cwd: o.cwd,
       model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
       context_file: ctxFile?.path, context_bytes: ctxFile?.bytes,
+      skills: policy.cwd ? discoverSkills(policy.cwd).length : 0,
       memory: recall ? {
         on: true, provider: o.memory?.name, entries: recall.entries.length,
         chars: recall.chars, truncated: recall.truncated, error: recall.error,
