@@ -36,10 +36,13 @@ function usage(): void {
 }
 
 export async function main(argv: string[]): Promise<number> {
-  const [cmd, ...rest] = argv.slice(2);
+  let [cmd, ...rest] = argv.slice(2);
   const flag = (n: string) => { const i = rest.indexOf(n); return i >= 0 ? rest[i + 1] : undefined; };
 
   if (cmd === '--version' || cmd === '-v') { process.stdout.write(version() + '\n'); return 0; }
+
+  // `myos --plain` / `myos --tier strong`：没有子命令但带了 flag → 进交互模式
+  if (cmd && cmd.startsWith('-')) { rest = [cmd, ...rest]; cmd = ''; }
 
   if (cmd === 'check') {
     const file = rest[0];
@@ -184,6 +187,51 @@ export async function main(argv: string[]): Promise<number> {
     for (const e of events) {
       process.stdout.write(`${String(e.seq).padStart(4, '0')} ${e.type.padEnd(18)} ${e.node_id ?? ''}\n`);
     }
+    return 0;
+  }
+
+  if (!cmd) {
+    const [{ startChatTui }, { openSession }, { loadProfile }, { buildModels }, { OpenVikingMemory }, homeMod] = await Promise.all([
+      import('./tui/chat.ts'), import('./harness/session.ts'), import('./harness/profile.ts'),
+      import('./harness/models.ts'), import('./harness/memory.ts'), import('./harness/home.ts'),
+    ]);
+    const profile = loadProfile(flag('--profile') ?? 'profiles/default.yaml');
+    const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
+    const ref = profile.tiers[tier];
+    if (!ref) { process.stderr.write(`tier ${tier} 未配置模型\n`); return 3; }
+    const cwd = flag('--dir') ?? process.cwd();
+    const projHome = flag('--home') ?? homeMod.projectHome(cwd);
+    if (rest.includes('--new')) homeMod.bumpSession(projHome);
+
+    const session = await openSession({
+      home: projHome, cwd, models: buildModels(profile),
+      model: { provider: ref.provider, modelId: ref.model },
+    });
+    const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
+    let first = true;
+
+    const askFn = async (text: string, onProgress: (d: string) => void, signal: AbortSignal) => {
+      const r = await session.ask(text, {
+        signal,
+        onProgress: (p) => { if (p.kind === 'text') onProgress(p.text); },
+        memory: first ? memory : undefined,   // 记忆只在开场召回一次
+      });
+      first = false;
+      return { ok: r.status === 'ok', text: r.answer, note: `${r.run_id} ${r.status}` };
+    };
+    const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
+
+    if (rest.includes('--plain')) {
+      const { startPlain } = await import('./tui/plain.ts');
+      await startPlain({ title, ask: askFn, onExit: async () => { await session.close(); } });
+      return 0;
+    }
+
+    startChatTui({
+      title,
+      ask: askFn,
+      onExit: async () => { await session.close(); },
+    });
     return 0;
   }
 

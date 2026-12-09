@@ -1,0 +1,86 @@
+/**
+ * 交互式 TUI（`myos` 不带参数进这里）。
+ *
+ * 为什么必须有：`myos chat "<一句话>"` 每次都重起进程、重新召回记忆，日常用会烦；
+ * 而没有 TUI，覆盖率永远上不去——替代 Orca 的第一步是「愿意在里面待着」。
+ *
+ * 用 pi-tui（pi 自己的界面库），不自研渲染。
+ */
+import { Container, Editor, Markdown, ProcessTerminal, Text, TuiMainScreen, matchesKey, Loader } from '@earendil-works/pi-tui';
+import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
+
+export interface ChatTuiOptions {
+  title: string;
+  /** 处理一句话，返回最终答案；onProgress 用于增量输出 */
+  ask: (text: string, onProgress: (delta: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
+  onExit?: () => void | Promise<void>;
+}
+
+export function startChatTui(opt: ChatTuiOptions): void {
+  const tui = new TuiMainScreen(new ProcessTerminal());
+  const out = new Container();
+  const editor = new Editor(tui, editorTheme as any, { paddingX: 1 });
+
+  tui.addChild(new Text(cyan(opt.title)));
+  tui.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断当前回答 · 空行两次退出'), 1, 0));
+  tui.addChild(out);
+  tui.addChild(editor);
+  tui.setFocus(editor);
+
+  let busy = false;
+  let ctl: AbortController | undefined;
+  let idleTimer: NodeJS.Timeout | undefined;
+
+  const append = (text: string) => {
+    out.addChild(new Markdown(text, 1, 0, markdownTheme as any));
+    tui.requestRender?.();
+  };
+
+  editor.onSubmit = async (raw: string) => {
+    const text = String(raw ?? '').trim();
+    if (!text || busy) return;
+    if (text === '/exit' || text === '/q') { await opt.onExit?.(); tui.stop(); process.exit(0); }
+    busy = true;
+    ctl = new AbortController();
+    editor.setText?.('');
+
+    out.addChild(new Text(dim('你 ▸ ') + text));
+    const live = new Markdown('', 1, 0, markdownTheme as any);
+    out.addChild(live);
+    const loader = new Loader(dim('思考中…'), tui);
+    out.addChild(loader as any);
+
+    let acc = '';
+    try {
+      const r = await opt.ask(text, (delta) => {
+        acc += delta;
+        live.setText?.(acc);
+        tui.requestRender?.();
+      }, ctl.signal);
+      loader.stop?.();
+      out.removeChild?.(loader as any);
+      if (r.note) out.addChild(new Text(dim(r.note)));
+    } catch (e) {
+      loader.stop?.();
+      out.addChild(new Text(red('失败：') + String((e as Error).message).slice(0, 300)));
+    }
+    busy = false;
+    tui.setFocus(editor);
+  };
+
+  tui.addInputListener((data: string) => {
+    if (!matchesKey(data, 'ctrl+c')) return;
+    if (busy && ctl) {
+      ctl.abort();
+      out.addChild(new Text(yellow('[中断] 正在收尾…')));
+      tui.requestRender?.();
+      return { consume: true } as any;
+    }
+    // 空闲时 Ctrl-C = 退出（先收尾会话，避免 sqlite 半写）
+    void opt.onExit?.().then(() => { tui.stop(); process.exit(0); });
+    return { consume: true } as any;
+  });
+
+  tui.start();
+  out.addChild(new Text(dim('（会话已就绪）')));
+}

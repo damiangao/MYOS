@@ -1,0 +1,182 @@
+/**
+ * 长驻会话：一次打开 Harness，多次提问。
+ *
+ * 为什么需要：`runInHarness` 每次调用都开一次 sqlite、重建 registry。
+ * 一次性命令无所谓，但 TUI 里每说一句话都重开一次就明显卡。
+ * 顺带还掉了「一次 recipe 开 N 次 Harness」那笔债。
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { Harness, AssistantEntry, DEFAULT_COMPACTION_POLICY } from '@earendil-works/pi-durable';
+import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
+import type { Models } from '@earendil-works/pi-ai';
+import { EventStore, type Event } from '../store/events.ts';
+import { buildRegistry, type HarnessPolicy } from './registry.ts';
+import { watchProgress, type Progress } from './stream.ts';
+import { loadContext, renderContext } from './workspace.ts';
+import { readState, renderState } from './state.ts';
+import { renderRecall, type MemoryProvider } from './memory.ts';
+import { currentSession, sessionDbPath } from './home.ts';
+
+export interface OpenSessionOptions {
+  home: string;
+  cwd: string;
+  model: { provider: string; modelId: string };
+  models: Models;
+  instructions?: string;
+  policy?: HarnessPolicy;
+  compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
+}
+
+export interface AskOptions {
+  onProgress?: (p: Progress) => void;
+  signal?: AbortSignal;
+  /** 只有第一次提问该带记忆（spec/memory.md §1） */
+  memory?: MemoryProvider;
+}
+
+export interface AskResult {
+  run_id: string;
+  status: 'ok' | 'failed' | 'timeout' | 'aborted';
+  answer: string;
+  events: Event[];
+  usage: unknown;
+}
+
+export interface HarnessSession {
+  ask(input: string, o?: AskOptions): Promise<AskResult>;
+  close(): Promise<void>;
+}
+
+class EmptyAnswer extends Error {}
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.filter((b: any) => b?.type === 'text').map((b: any) => b.text ?? '').join('');
+  }
+  return '';
+}
+
+export async function openSession(o: OpenSessionOptions): Promise<HarnessSession> {
+  const store = new EventStore(o.home);
+  const ctxFile = loadContext(o.cwd);
+  const projectRules = renderContext(ctxFile);
+  const state = readState(o.cwd);
+  const policy: HarnessPolicy = {
+    ...o.policy,
+    cwd: o.cwd,
+    rules: [projectRules, o.policy?.rules ?? ''].filter(Boolean).join('\n\n'),
+  };
+  const { registry, extensions, extensionNames } = buildRegistry(policy);
+
+  mkdirSync(join(o.home, 'harness'), { recursive: true });
+  const harness = await Harness.open(
+    await openNodeSqliteStorage(sessionDbPath(o.home, currentSession(o.home))),
+    {
+      models: o.models,
+      registry,
+      env: (target) => new NodeExecutionEnv({ cwd: target.cwd ?? o.cwd }),
+      settings: { compaction: { ...DEFAULT_COMPACTION_POLICY, ...(o.compaction ?? {}) } },
+    },
+    BACKGROUND_CONTEXT,
+  );
+  harness.resume();
+
+  const conv = await harness.root(BACKGROUND_CONTEXT, {
+    agent: { model: o.model, extensions, instructions: o.instructions } as any,
+  });
+
+  return {
+    async ask(input: string, opts: AskOptions = {}): Promise<AskResult> {
+      const run_id = `r-${randomUUID().slice(0, 8)}`;
+      const correlation_id = `c-${randomUUID().slice(0, 8)}`;
+      const events: Event[] = [];
+      const emit = (e: { type: Event['type']; node_id?: string; payload: Record<string, unknown> }) =>
+        events.push(store.append({ ...e, run_id, correlation_id }));
+
+      const recall = opts.memory ? await opts.memory.recall(input) : null;
+      const prefix = (state ? renderState(state) : '') + (recall ? renderRecall(recall) : '');
+
+      emit({
+        type: 'run.started',
+        payload: {
+          via: 'session', driver: 'myos-harness', cwd: o.cwd,
+          model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
+          context_file: ctxFile?.path,
+          state_file: state ? { path: state.path, lines: state.lines, over_limit: state.overLimit } : null,
+          memory: recall
+            ? { on: true, provider: opts.memory?.name, entries: recall.entries.length, chars: recall.chars, truncated: recall.truncated, uris: recall.entries.map((e) => e.uri) }
+            : { on: false },
+        },
+      });
+      emit({ type: 'judgment.recorded', payload: { kind: 'task_input', text: input.slice(0, 2000) } });
+      emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
+
+      let aborted = false;
+      const onAbort = () => { aborted = true; void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
+      if (opts.signal) {
+        if (opts.signal.aborted) onAbort();
+        else opts.signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      const onProgress = (p: Progress) => {
+        if (p.kind === 'compacted') emit({ type: 'context.compacted', payload: { trigger: p.trigger, blocking: p.blocking, attempt: p.attempt } });
+        opts.onProgress?.(p);
+      };
+      const stopWatch = opts.onProgress ? await watchProgress(conv, BACKGROUND_CONTEXT, onProgress) : null;
+
+      let status: AskResult['status'] = 'ok';
+      let answer = '';
+      try {
+        const sub = await conv.submit({ type: 'input', content: prefix + input }, BACKGROUND_CONTEXT);
+        const settled = (await sub.wait(BACKGROUND_CONTEXT)) as any;
+        if (aborted) {
+          status = 'aborted';
+          emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: 'aborted_by_user' } });
+        } else if (settled?.status !== 'done') {
+          status = 'failed';
+          emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: settled?.reason ?? settled?.status ?? 'unknown' } });
+        } else {
+          const entry: any = await conv.commit((tx: any) => tx.entry(AssistantEntry, settled.answer), BACKGROUND_CONTEXT);
+          const msgs: any[] = entry?.model ?? [];
+          const last = msgs[msgs.length - 1] ?? {};
+          answer = textOf(last.content);
+          if (!answer.trim()) {
+            status = 'failed';
+            emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: 'empty_answer', stop_reason: last.stopReason } });
+          } else {
+            emit({
+              type: 'node.succeeded',
+              node_id: 'turn-1',
+              payload: {
+                output: answer.slice(0, 2000),
+                model: `${last.provider ?? ''}/${last.model ?? ''}`,
+                stop_reason: last.stopReason,
+                usage: last.usage ?? null,
+              },
+            });
+          }
+          void EmptyAnswer;
+        }
+      } catch (e) {
+        if (!(e instanceof EmptyAnswer)) {
+          status = 'failed';
+          emit({ type: 'node.failed', node_id: 'turn-1', payload: { error: (e as Error).message } });
+        }
+      }
+
+      if (stopWatch) await stopWatch();
+      const usage = await harness.usage(BACKGROUND_CONTEXT);
+      emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
+      return { run_id, status, answer, events, usage };
+    },
+
+    async close() {
+      await harness.close(BACKGROUND_CONTEXT);
+    },
+  };
+}

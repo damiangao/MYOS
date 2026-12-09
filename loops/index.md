@@ -30,3 +30,4 @@
 | 0220 | Skills（渐进披露） | closed | 0 | 0 | ~35min |
 | 0221 | STATE.md 近期状态 | closed | 0 | 0 | ~25min |
 | 0222 | 覆盖率统计（双口径） | closed | 0 | 0 | ~35min |
+| 0223 | TUI + 长驻会话 | closed（TUI 待人工验证） | 0 | 0 | ~45min |
