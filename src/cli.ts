@@ -72,8 +72,9 @@ export async function main(argv: string[]): Promise<number> {
     let streamed = '';
     if (!driverName) {
       // 懒加载：harness 会把 pi-durable / pi-ai 整包拖进来，静态 import 会让 --version 从 20ms 涨到 260ms
-      const [{ runInHarness }, { loadProfile }, { buildModels }] = await Promise.all([
-        import('./harness/run.ts'), import('./harness/profile.ts'), import('./harness/models.ts'),
+      const [{ runInHarness }, { loadProfile }, { buildModels }, { OpenVikingMemory }] = await Promise.all([
+        import('./harness/run.ts'), import('./harness/profile.ts'),
+        import('./harness/models.ts'), import('./harness/memory.ts'),
       ]);
       const profile = loadProfile(flag('--profile') ?? 'profiles/default.yaml');
       const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
@@ -85,6 +86,8 @@ export async function main(argv: string[]): Promise<number> {
         input: message,
         model: { provider: ref.provider, modelId: ref.model },
         models: buildModels(profile),
+        // chat 默认开记忆；--no-memory 关掉（做对照实验时必须关）
+        memory: rest.includes('--no-memory') ? undefined : new OpenVikingMemory(),
         onProgress: (p) => {
           if (p.kind === 'text') { streamed += p.text; process.stdout.write(p.text); }
           else if (p.kind === 'tool') process.stdout.write(`\n[tool] ${p.name}\n`);

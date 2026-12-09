@@ -22,3 +22,4 @@
 | 0211 | collab 立场（spec） | closed | 0 | 0 | ~20min |
 | 0212 | workspace：只读 AGENTS.md | closed | 0 | 0 | ~20min |
 | 0214 | 流式输出（进度可见） | closed | 0 | 0 | ~25min |
+| 0215 | 记忆召回（含 4 处设计变更） | closed | 0 | 0 | ~40min |

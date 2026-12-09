@@ -14,6 +14,7 @@ import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { watchProgress, type Progress } from './stream.ts';
+import { renderRecall, type MemoryProvider } from './memory.ts';
 
 export interface HarnessRunOptions {
   home: string;
@@ -28,6 +29,8 @@ export interface HarnessRunOptions {
   timeoutMs?: number;
   /** 进度回调：有它才挂 watch（无回调时不产生额外开销） */
   onProgress?: (p: Progress) => void;
+  /** 记忆召回。**评测一律不传**（spec/memory.md §2），否则两臂输入不同、分数不可比 */
+  memory?: MemoryProvider;
 }
 
 export interface HarnessRunResult {
@@ -69,12 +72,21 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
   );
   harness.resume();
 
+  // 记忆召回只做一次：开场决定这次对话的上下文，不进系统提示（会毁 prompt cache）
+  const recall = o.memory ? await o.memory.recall(o.input) : null;
+  const prefix = recall ? renderRecall(recall) : '';
+
   emit({
     type: 'run.started',
     payload: {
       via: 'harness', driver: 'myos-harness', cwd: o.cwd,
       model: `${o.model.provider}/${o.model.modelId}`, extensions: extensionNames,
       context_file: ctxFile?.path, context_bytes: ctxFile?.bytes,
+      memory: recall ? {
+        on: true, provider: o.memory?.name, entries: recall.entries.length,
+        chars: recall.chars, truncated: recall.truncated, error: recall.error,
+        uris: recall.entries.map((e) => e.uri),
+      } : { on: false },
     },
   });
 
@@ -95,7 +107,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
 
     const stopWatch = o.onProgress ? await watchProgress(conv, BACKGROUND_CONTEXT, o.onProgress) : null;
-    const submission = await conv.submit({ type: 'input', content: o.input }, BACKGROUND_CONTEXT);
+    const submission = await conv.submit({ type: 'input', content: prefix + o.input }, BACKGROUND_CONTEXT);
     const settled = (await withTimeout(submission.wait(BACKGROUND_CONTEXT), o.timeoutMs ?? 10 * 60 * 1000)) as any;
 
     if (settled?.status !== 'done') {
