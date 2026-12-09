@@ -12,6 +12,7 @@ tiers:
   weak:
     provider: deepseek
     model: deepseek-flash
+    thinking: max          # 实测 deepseek-flash 支持 off/low/high/max；默认拉满
   strong:
     provider: nexus-codex
     model: gpt-6.2-sol

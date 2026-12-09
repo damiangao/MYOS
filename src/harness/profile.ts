@@ -12,6 +12,8 @@ export interface ModelRef {
   protocol?: 'openai' | 'anthropic';
   /** 密钥所在的环境变量名。密钥本身永不进仓库 */
   apiKeyEnv?: string;
+  /** 新会话的默认思考档位；缺省 off。已存在的会话保留自己的设置 */
+  thinking?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
 
 export interface Profile {

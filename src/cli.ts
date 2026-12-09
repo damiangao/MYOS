@@ -144,6 +144,7 @@ export async function main(argv: string[]): Promise<number> {
         cwd,
         input: message,
         model: { provider: ref.provider, modelId: ref.model },
+        thinkingLevel: ref.thinking,
         models: modelsChat,
         // chat 默认开记忆；--no-memory 关掉（做对照实验时必须关）
         memory: rest.includes('--no-memory') ? undefined : new OpenVikingMemory(),
@@ -284,6 +285,7 @@ export async function main(argv: string[]): Promise<number> {
       home: projHome, cwd, models,
       approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'),
       model: { provider: ref.provider, modelId: ref.model },
+      thinkingLevel: ref.thinking,
     };
     let session = await openSession(sessionOptions);
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();

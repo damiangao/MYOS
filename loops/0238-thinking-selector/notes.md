@@ -31,3 +31,9 @@
 3. 用 dummy key 跑真模型集成测试，失败原因是无关的 provider 配置，又绕了几轮。
 4. 顺手跑了 6 次真模型对比（20~40s/次），和这个 bug 毫无关系。
 **教训**：动手前先写死「做完 = 什么现象」，一条测试锁住；不写就必然漂。
+
+## 默认档位（用户要求）
+deepseek-flash 没必要从 off 起步——profile 里每个模型可以声明 `thinking`，
+weak 档现在默认 `max`。新会话按它建；已有会话保留自己的设置（不覆盖）。
+
+证据：`myos chat` 的 `run.started` 里 `thinking_level: "max"`，回答正常。
