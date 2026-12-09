@@ -28,6 +28,36 @@ items:
       not_met: 未提及空数据
     evidence: [artifact.diff, artifact.design]
 
+  - id: naming
+    trait: clarity
+    weight: 1
+    question: 状态与字段命名是否自解释（不依赖额外解释）？
+    anchors:
+      met: 命名直接对应业务含义，无需注释即可理解
+      partial: 个别字段需要解释
+      not_met: 出现需要额外交代的抽象指标名
+    evidence: [artifact.design, artifact.diff]
+
+  - id: backward_compat
+    trait: operability
+    weight: 1
+    question: 旧版本客户端或旧数据怎么处理？
+    anchors:
+      met: 明确给出兼容策略（兼容老字段/老客户端行为）
+      partial: 提到需要考虑但未给方案
+      not_met: 未提及旧版本或旧数据
+    evidence: [artifact.design]
+
+  - id: verify_steps
+    trait: operability
+    weight: 1
+    question: 怎么验证改完了？（可执行的检查）
+    anchors:
+      met: 给出可执行验证步骤（命令/查询/页面操作）
+      partial: 只说「需要验证」但没给步骤
+      not_met: 完全没有验证方式
+    evidence: [artifact.design]
+
   - id: deploy_order
     trait: operability
     weight: 2

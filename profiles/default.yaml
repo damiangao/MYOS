@@ -26,6 +26,8 @@ judge:
   protocol: openai
   baseUrl: https://nexusacc.itssx.com/api/grok
   apiKeyEnv: MYOS_NEXUS_KEY
+  # 为什么不换更快的模型：glm-5.3-flash 单次 7.6s 但 α=0.372、翻转 61%、丢弃 12 条 —— 不可用。
+  # grok-4.7 单次 28s 但 α=0.890。judge 慢要靠并发解决，不能靠换个乱判的模型。
 
 # 校准档：只在每代做一次 judge 可靠性校准，不参与日常打分（贵）
 judge_calibrate:

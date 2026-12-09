@@ -23,20 +23,20 @@ const VALUES: Verdict[] = ['met', 'partial', 'not_met', 'unknown'];
 
 export function buildJudgePrompt(rubric: Rubric, artifacts: Artifact[]): { system: string; user: string } {
   const items = rubric.items.map((it) => ({
-    id: it.id,
-    question: it.question,
-    anchors: it.anchors,
-    evidence_allowed: it.evidence,
-    requires_real: it.requiresReal ?? false,
+    i: it.id,
+    q: it.question,
+    met: it.anchors.met,
+    partial: it.anchors.partial ?? '',
+    not_met: it.anchors.not_met,
   }));
   return {
     system: [
-      '你是一个严格的评审员。只依据给出的证据判定，不得推测。',
-      '如果证据不足以判断，value 必须是 "unknown"——不要为了给出结论而编造。',
-      '每条判定必须给 evidence_refs，值必须来自给出的证据 id（如 artifact.design）。',
-      '只输出 JSON，不要解释。格式：{"verdicts":[{"item_id":"...","value":"met|partial|not_met|unknown","evidence_refs":["..."]}]}',
+      '你是评审员，只输出 JSON，不写任何解释、理由、思考。',
+      '输出格式严格为：{"v":[{"i":"条目id","v":"met|partial|not_met|unknown","e":["证据id"]}]}',
+      '规则：e 必须来自给出的证据 id；证据里完全没有相关信息才用 unknown；提到了但达不到 met 用 partial。',
+      '每个条目的输出不得超过一行、不得附加字段。',
     ].join('\n'),
-    user: JSON.stringify({ rubric: { id: rubric.id, version: rubric.version }, items, artifacts }, null, 2),
+    user: JSON.stringify({ items, evidence: artifacts.map((a) => ({ id: a.id, text: a.content })) }),
   };
 }
 
@@ -50,13 +50,14 @@ export function parseJudgeOutput(raw: string, rubric: Rubric, allowedEvidence: S
   } catch {
     return { verdicts: {}, dropped, raw, ok: false, error: '输出不是 JSON' };
   }
-  const list = Array.isArray(parsed?.verdicts) ? parsed.verdicts : [];
+  const list = Array.isArray(parsed?.v) ? parsed.v
+    : Array.isArray(parsed?.verdicts) ? parsed.verdicts : [];
   const ids = new Set(rubric.items.map((i) => i.id));
 
   for (const v of list) {
-    const itemId = v?.item_id;
-    const value = v?.value as Verdict;
-    const refs: string[] = Array.isArray(v?.evidence_refs) ? v.evidence_refs : [];
+    const itemId = v?.i ?? v?.item_id;
+    const value = (v?.v ?? v?.value) as Verdict;
+    const refs: string[] = Array.isArray(v?.e) ? v.e : Array.isArray(v?.evidence_refs) ? v.evidence_refs : [];
     if (!ids.has(itemId) || !VALUES.includes(value)) { dropped += 1; continue; }
     if (value !== 'unknown' && refs.length === 0) { dropped += 1; continue; }        // 无证据
     if (refs.some((r) => !allowedEvidence.has(r))) { dropped += 1; continue; }        // 编造来源
