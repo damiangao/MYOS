@@ -30,6 +30,7 @@ function usage(): void {
   myos show <run_id> [--home <dir>]
   myos ls                        列出各项目的最近一次会话
   myos state [--write]           查看 / 更新 STATE.md 的机器段
+  myos coverage [--days N]       覆盖率（MYOS 活跃时长 / 总活跃时长）
   myos chat "<message>" [--driver pi-cli] [--dir <path>] [--tools a,b] [--home <dir>]
 `);
 }
@@ -126,6 +127,21 @@ export async function main(argv: string[]): Promise<number> {
     process.stdout.write(`${r.run_id} exit=${r.exitCode}\n`);
     if (r.exitCode !== 0 && r.stderr) process.stderr.write(r.stderr.slice(-800) + '\n');
     return r.exitCode === 0 ? 0 : 1;
+  }
+
+  if (cmd === 'coverage') {
+    const [{ baseDir }, cov, src] = await Promise.all([
+      import('./harness/home.ts'), import('./eval/coverage.ts'), import('./eval/sources.ts'),
+    ]);
+    const days = Number(flag('--days') ?? 7);
+    const since = Date.now() - days * 86_400_000;
+    const myos = src.myosIntervals(baseDir()).filter((i) => i.end >= since);
+    const ext = [
+      ...src.sessionDirsIntervals(src.piSessionDirs(), since),
+      ...src.sessionDirsIntervals(src.claudeSessionDirs(), since),
+    ];
+    process.stdout.write(cov.formatCoverage(cov.computeCoverage(myos, ext)) + '\n');
+    return 0;
   }
 
   if (cmd === 'state') {

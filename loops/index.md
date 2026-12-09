@@ -29,3 +29,4 @@
 | 0219 | 会话隔离与恢复 | closed | 0 | 0 | ~25min |
 | 0220 | Skills（渐进披露） | closed | 0 | 0 | ~35min |
 | 0221 | STATE.md 近期状态 | closed | 0 | 0 | ~25min |
+| 0222 | 覆盖率统计（双口径） | closed | 0 | 0 | ~35min |
