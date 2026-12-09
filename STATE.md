@@ -21,6 +21,10 @@ cd <项目>          # 和 pi 一样：cwd 就是 workspace
 myos               # TUI；myos --plain 无界面
 ```
 
+## 会话内命令（人写）
+
+`/init` 让 agent 读仓库写 AGENTS.md · `/exit` 退出
+
 ## 已知坑（人写）
 
 - pi-durable 的 `extensions`/`tools` 要传**对象**不是名字，传名字报 `non-JSON undefined`

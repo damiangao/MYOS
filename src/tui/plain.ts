@@ -1,5 +1,6 @@
 /** 无 TUI 的长驻 REPL（管道/远程/调试用）。与 TUI 共用同一个 HarnessSession。 */
 import { createInterface } from 'node:readline';
+import { handleSlash, HELP } from './commands.ts';
 
 export interface PlainOptions {
   title: string;
@@ -17,10 +18,16 @@ export async function startPlain(o: PlainOptions): Promise<void> {
   for await (const line of rl) {
     const text = line.trim();
     if (!text) continue;
-    if (text === '/exit' || text === '/q') break;
     ctl = new AbortController();
     let acc = '';
     try {
+      const handled = await handleSlash(text, {
+        ask: async (prompt) => { const r = await o.ask(prompt, (d) => { acc += d; process.stdout.write(d); }, ctl!.signal); if (r.note) process.stdout.write(`\n${r.note}`); process.stdout.write('\n'); },
+        exit: async () => { process.exit(0); },
+        state: () => process.stdout.write('（用 `myos state` 查看，或 /init 让 agent 维护）\n'),
+        help: () => process.stdout.write(HELP + '\n'),
+      });
+      if (handled) continue;
       const r = await o.ask(text, (d) => { acc += d; process.stdout.write(d); }, ctl.signal);
       if (acc && r.text.startsWith(acc)) process.stdout.write(r.text.slice(acc.length));
       else if (!acc) process.stdout.write(r.text);

@@ -33,3 +33,4 @@
 | 0223 | TUI + 长驻会话 | closed（TUI 待人工验证） | 0 | 0 | ~45min |
 | 0224 | 启动器 + 按需密钥 | closed | 0 | 0 | ~20min |
 | 0225 | 空项目行为 + myos init | closed | 0 | 0 | ~30min |
+| 0226 | 斜杠命令（/init 等） | closed | 0 | 0 | ~25min |

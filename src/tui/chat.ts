@@ -7,6 +7,7 @@
  * 用 pi-tui（pi 自己的界面库），不自研渲染。
  */
 import { Container, Editor, Markdown, ProcessTerminal, Text, TuiMainScreen, matchesKey, Loader } from '@earendil-works/pi-tui';
+import { handleSlash, HELP } from './commands.ts';
 import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
 
 export interface ChatTuiOptions {
@@ -31,20 +32,14 @@ export function startChatTui(opt: ChatTuiOptions): void {
   let ctl: AbortController | undefined;
   let idleTimer: NodeJS.Timeout | undefined;
 
-  const append = (text: string) => {
-    out.addChild(new Markdown(text, 1, 0, markdownTheme as any));
-    tui.requestRender?.();
-  };
-
-  editor.onSubmit = async (raw: string) => {
-    const text = String(raw ?? '').trim();
-    if (!text || busy) return;
-    if (text === '/exit' || text === '/q') { await opt.onExit?.(); tui.stop(); process.exit(0); }
+  /** 一次问答：打印用户输入 → 流式输出 → 收尾。斜杠命令也复用它。 */
+  const runAsk = async (text: string) => {
+    if (busy) return;
     busy = true;
     ctl = new AbortController();
     editor.setText?.('');
 
-    out.addChild(new Text(dim('你 ▸ ') + text));
+    out.addChild(new Text(dim('你 ▸ ') + text.slice(0, 200)));
     const live = new Markdown('', 1, 0, markdownTheme as any);
     out.addChild(live);
     const loader = new Loader(dim('思考中…'), tui);
@@ -58,7 +53,6 @@ export function startChatTui(opt: ChatTuiOptions): void {
         tui.requestRender?.();
       }, ctl.signal);
       loader.stop?.();
-      out.removeChild?.(loader as any);
       if (r.note) out.addChild(new Text(dim(r.note)));
     } catch (e) {
       loader.stop?.();
@@ -66,6 +60,21 @@ export function startChatTui(opt: ChatTuiOptions): void {
     }
     busy = false;
     tui.setFocus(editor);
+  };
+
+  editor.onSubmit = async (raw: string) => {
+    const text = String(raw ?? '').trim();
+    if (!text || busy) return;
+    if (text.startsWith('/')) {
+      const handled = await handleSlash(text, {
+        ask: async (prompt) => { await runAsk(prompt); },
+        exit: async () => { await opt.onExit?.(); tui.stop(); process.exit(0); },
+        state: () => out.addChild(new Text(dim('（STATE.md 机器段：用 `myos state` 查看）'))),
+        help: () => out.addChild(new Text(HELP)),
+      });
+      if (handled) return;
+    }
+    await runAsk(text);
   };
 
   tui.addInputListener((data: string) => {
