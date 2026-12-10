@@ -11,7 +11,7 @@ export interface PlainOptions {
   /** 会话控制（/new /resume /model /thinking） */
   ctx?: {
     newSession: () => Promise<string>;
-    resume: (id: string) => Promise<string>;
+    resume: (id?: string) => Promise<string>;
     model: (name?: string) => Promise<string>;
     thinking: (level?: string) => Promise<string>;
     trust: () => Promise<string>;

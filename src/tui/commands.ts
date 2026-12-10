@@ -55,10 +55,9 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
     case 'trust': await c.trust(); return true;
     case 'reload': await c.reload(); return true;
     case 'new': await c.newSession(); return true;
-    case 'resume': {
-      if (!rest[0]) { c.help(); return true; }
+    case 'resume':
+      // 不带参数 = 打开可选列表（pi / Claude Code 都是这么用）
       await c.resume(rest[0]); return true;
-    }
     case 'model': await c.model(rest[0]); return true;
     case 'thinking': await c.thinking(rest[0]); return true;
     case 'init': await c.ask(INIT_PROMPT); return true;

@@ -71,6 +71,54 @@ export function listSessionInfo(home: string): { id: string; mtimeMs: number }[]
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
+export interface SessionSummary {
+  id: string;
+  /** 这个会话的第一句话（事件流里的 task_input） */
+  firstText?: string;
+  /** 最后一次活动时间 */
+  lastUsedAt: number;
+  runs: number;
+}
+
+/**
+ * 会话摘要：**从事件流算出来**，不新增任何状态文件。
+ * `run.started` 里记了会话 id；首条 task_input 就是"这个会话在聊什么"。
+ * 老会话（事件里没有 session 字段）退回文件 mtime，只是没有预览文本。
+ */
+export function sessionSummaries(home: string): SessionSummary[] {
+  const dir = join(home, 'events');
+  const byId = new Map<string, SessionSummary>();
+  for (const s of listSessionInfo(home)) {
+    byId.set(s.id, { id: s.id, lastUsedAt: s.mtimeMs, runs: 0 });
+  }
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
+      const lines = readFileSync(join(dir, f), 'utf8').split('\n');
+      let sessionId: string | undefined;
+      let firstText: string | undefined;
+      let lastTs = 0;
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let e: any;
+        try { e = JSON.parse(line); } catch { continue; }
+        if (e.type === 'run.started') {
+          sessionId = e.payload?.session;
+          if (e.ts) lastTs = Math.max(lastTs, Date.parse(e.ts) || 0);
+        } else if (e.type === 'judgment.recorded' && e.payload?.kind === 'task_input' && !firstText) {
+          firstText = String(e.payload.text ?? '').slice(0, 80);
+        }
+      }
+      if (!sessionId) continue;
+      const cur = byId.get(sessionId) ?? { id: sessionId, lastUsedAt: lastTs, runs: 0 };
+      cur.runs += 1;
+      cur.lastUsedAt = Math.max(cur.lastUsedAt, lastTs);
+      if (!cur.firstText && firstText) cur.firstText = firstText;
+      byId.set(sessionId, cur);
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+}
+
 /** 新建会话 id 并设为当前 */
 export function bumpSession(home: string): string {
   const id = newSessionId();

@@ -377,7 +377,7 @@ export async function main(argv: string[]): Promise<number> {
         await reopen(id);
         return `已开新会话 ${id}`;
       },
-      resume: async (query: string) => {
+      resume: async (query?: string) => {
         const hit = homeMod.resolveSession(projHome, String(query));
         if (hit.ambiguous) return `有多个会话匹配 ${query}：${hit.ambiguous.join(', ')}`;
         if (!hit.id) {
@@ -493,10 +493,12 @@ export async function main(argv: string[]): Promise<number> {
         onSessionSwitched: (fn: () => void) => { onSessionSwitched = fn; },
         listSessions: async () => {
           const now = Date.now();
-          return homeMod.listSessionInfo(projHome).map((s) => {
-            const mins = Math.round((now - s.mtimeMs) / 60000);
-            const when = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : `${Math.round(mins / 60)} 小时前`;
-            return { id: s.id, label: `${when}${s.id === session.id ? ' · 当前' : ''}` };
+          // 摘要从事件流算（首句话 + 最后活动），不新增状态
+          return homeMod.sessionSummaries(projHome).map((s) => {
+            const mins = Math.round((now - s.lastUsedAt) / 60000);
+            const when = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : mins < 1440 ? `${Math.round(mins / 60)} 小时前` : `${Math.round(mins / 1440)} 天前`;
+            const what = s.firstText ? s.firstText.replace(/\s+/g, ' ') : `${s.runs} 次运行`;
+            return { id: s.id, label: `${when} · ${what}${s.id === session.id ? ' · 当前' : ''}` };
           });
         },
         modelLabel: `${tier}(${ref.model})`,
@@ -509,7 +511,7 @@ export async function main(argv: string[]): Promise<number> {
           const label = modelLabel(profile, model) ?? 'no-model';
           // 右侧照 pi：provider 在需要时前置，reasoning 模型带档位
           const right = active?.reasoning ? `${label} • ${thinkingLevel === 'off' ? 'thinking off' : thinkingLevel}` : label;
-          return { model: right, thinking: thinkingLevel, usage: { ...stats } };
+          return { model: right, thinking: thinkingLevel, session: session.id, usage: { ...stats } };
         },
         ask: askFn,
         onExit: async () => { resumeHint(); await session.close(); },

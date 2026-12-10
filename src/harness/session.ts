@@ -187,7 +187,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       emit({
         type: 'run.started',
         payload: {
-          via: 'session', driver: 'myos-harness', cwd: o.cwd,
+          via: 'session', session: id, driver: 'myos-harness', cwd: o.cwd,
           model: `${model.provider}/${model.modelId}`, thinking_level: thinkingLevel, extensions: extensionNames,
           context_file: ctxFile?.path,
       trust: { granted: trust.granted, source: trust.source, has_protected: trust.hasProtected },

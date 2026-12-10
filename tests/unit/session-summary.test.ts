@@ -1,0 +1,45 @@
+// 会话摘要从事件流算：首句话 + 最后活动，不新增状态文件
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { sessionSummaries, setCurrentSession } from '../../src/harness/home.ts';
+
+function home() {
+  const h = mkdtempSync(join(tmpdir(), 'sum-'));
+  mkdirSync(join(h, 'harness'), { recursive: true });
+  mkdirSync(join(h, 'events'), { recursive: true });
+  return h;
+}
+
+test('首句话与最后活动都从事件流算出来', () => {
+  const h = home();
+  // 两个会话各自一个 sqlite（摘要只看有没有文件）
+  writeFileSync(join(h, 'harness', 'session-aaaa1111.sqlite'), '');
+  writeFileSync(join(h, 'harness', 'session-bbbb2222.sqlite'), '');
+  const ev = (lines: any[]) => lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
+  writeFileSync(join(h, 'events', 'r-1.jsonl'), ev([
+    { seq: 1, ts: '2026-12-10T01:00:00.000Z', type: 'run.started', run_id: 'r-1', payload: { session: 'aaaa1111' } },
+    { seq: 2, ts: '2026-12-10T01:00:00.100Z', type: 'judgment.recorded', run_id: 'r-1', payload: { kind: 'task_input', text: '帮我看下分页' } },
+  ]));
+  writeFileSync(join(h, 'events', 'r-2.jsonl'), ev([
+    { seq: 1, ts: '2026-12-10T03:00:00.000Z', type: 'run.started', run_id: 'r-2', payload: { session: 'bbbb2222' } },
+    { seq: 2, ts: '2026-12-10T03:00:00.100Z', type: 'judgment.recorded', run_id: 'r-2', payload: { kind: 'task_input', text: '写个 README' } },
+  ]));
+
+  const rows = sessionSummaries(h);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]!.id, 'bbbb2222', '最近的排前面');
+  assert.equal(rows[0]!.firstText, '写个 README');
+  assert.equal(rows[1]!.firstText, '帮我看下分页');
+  assert.equal(rows[0]!.runs, 1);
+});
+
+test('没有事件的老会话仍然列出（用文件 mtime，只缺预览）', () => {
+  const h = home();
+  writeFileSync(join(h, 'harness', 'session-legacy.sqlite'), '');
+  const rows = sessionSummaries(h);
+  assert.deepEqual(rows.map((r) => r.id), ['legacy']);
+  assert.equal(rows[0]!.firstText, undefined);
+});

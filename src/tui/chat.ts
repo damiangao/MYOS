@@ -28,7 +28,7 @@ export interface ChatTuiOptions {
   modelLabel?: string;
   thinkingLabel?: string;
   /** 每轮结束后重新取一次，footer 据此刷新（用量、成本、上下文占用） */
-  status?: () => Promise<{ model?: string; thinking?: string; usage?: import('./footer.ts').FooterUsage }>;
+  status?: () => Promise<{ model?: string; thinking?: string; session?: string; usage?: import('./footer.ts').FooterUsage }>;
   /** 当前 git 分支（footer 第一行照 pi 显示） */
   branch?: string;
   /** 启动提示（未初始化、信任未授予等），进界面后显示，避免建屏时被清掉 */
@@ -48,7 +48,7 @@ export interface ChatTuiOptions {
   home: string;
   ctx?: {
     newSession: () => Promise<string>;
-    resume: (id: string) => Promise<string>;
+    resume: (id?: string) => Promise<string>;
     model: (name?: string) => Promise<string>;
     thinking: (level?: string) => Promise<string>;
     trust: () => Promise<string>;
@@ -123,21 +123,41 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   const pickSession = async (query?: string) => {
     if (query) return (await opt.ctx?.resume(query)) ?? '不支持';
     const sessions = (await opt.listSessions?.()) ?? [];
-    if (!sessions.length) return '还没有其它会话';
-    if (sessions.length === 1) return (await opt.ctx?.resume(sessions[0]!.id)) ?? '不支持';
+    if (!sessions.length) return '还没有会话';
+    // 与 pi 一致：总给选择器（哪怕只有一个），这样行为可预期，也让"能搜"一直可见
 
     return new Promise<string>((resolve) => {
       const list = new SelectList(
         sessions.map((s) => ({ value: s.id, label: s.id, description: s.label })),
-        Math.min(sessions.length, 8),
+        Math.min(sessions.length, 10),
         listTheme,
       );
-      out.addChild(new Text(dim('切到哪个会话？（Esc 取消）'), 1, 0));
+      const hint = new Text(dim('切到哪个会话？（输入可筛选 · ↑↓ 选 · Enter 确认 · Esc 取消）'), 1, 0);
+      out.addChild(hint);
       out.addChild(list);
       tui.setFocus(list);
       tui.requestRender();
+
+      // 打字即筛选：pi 的会话选择器也能搜，只能方向键挪是没法用的
+      let query = '';
+      const onType = (data: string): any => {
+        if (matchesKey(data, 'ctrl+c')) return undefined;
+        if (data === '\r' || data === '\n') return undefined; // 交给 SelectList
+        if (data === '\x1b') return undefined;                 // Esc 交给 onCancel
+        if (data === '\x7f') { query = query.slice(0, -1); }
+        else if (/^[\x20-\x7e\u4e00-\u9fff]+$/.test(data)) { query += data; }
+        else return undefined;
+        list.setFilter(query);
+        hint.setText(dim(`筛选：${query || '（全部）'}　↑↓ 选 · Enter 确认 · Esc 取消`));
+        tui.requestRender();
+        return { consume: true };
+      };
+      const offType = tui.addInputListener(onType);
+
       const done = async (id?: string) => {
+        offType();          // 不摘掉的话，取消之后输入的字符会继续被这个筛选器吃掉
         out.removeChild(list);
+        out.removeChild(hint);
         tui.setFocus(editor);
         tui.requestRender();
         if (!id) { resolve('已取消'); return; }
@@ -151,7 +171,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   const refreshStatus = async () => {
     const info = await opt.status?.();
     footer.set({
-      pwd: `${opt.cwd ?? ''}${opt.branch ? ` (${opt.branch})` : ''}${opt.sessionId ? ` · ${opt.sessionId}` : ''}`,
+      pwd: `${opt.cwd ?? ''}${opt.branch ? ` (${opt.branch})` : ''}${(info?.session ?? opt.sessionId) ? ` · ${info?.session ?? opt.sessionId}` : ''}`,
       model: info?.model ?? opt.modelLabel ?? '',
       usage: info?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, contextWindow: 0, autoCompact: true },
     });

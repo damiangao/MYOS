@@ -108,7 +108,13 @@ HABIT_DIR=$(mktemp -d)
 mkdir -p "$HABIT_DIR/proj"; printf '# t\n' > "$HABIT_DIR/proj/AGENTS.md"
 HOUT=$(mktemp)
 (
-  sleep 4; printf '/'; sleep 1; printf '\x1b'; sleep 0.3; printf '\x15'
+  sleep 4
+  printf '/new\r'; sleep 1          # 建第二个会话，/resume 才会出列表
+  printf '/resume\r'; sleep 1
+  printf '\x1b'; sleep 0.6         # 关掉选择器
+  printf '/'; sleep 1               # 命令补全
+  printf '\x1b'; sleep 0.6
+  printf '\x15'; sleep 0.3
   printf '/exit\r'; sleep 2
 ) | MYOS_HOME="$HABIT_DIR/data" HOME="$HABIT_DIR/home" timeout 40 \
     script -q /dev/null bash -c "cd '$HABIT_DIR/proj' && myos --inline --no-memory" > "$HOUT" 2>&1
@@ -119,6 +125,7 @@ hcheck '(auto)' 'footer 显示上下文占用与自动压缩标记'
 hcheck 'weak(deepseek-flash)' 'footer 右侧显示模型与档位'
 hcheck '切到第 n 个会话\|切到某个会话' '打 / 弹出命令补全'
 hcheck 'myos --resume [0-9a-f]\{8\}' '退出时打印 resume 命令（含会话 id）'
+hcheck '输入可筛选' '会话选择器可搜索（/resume）'
 rm -rf "$HABIT_DIR" "$HOUT"
 
 [ "$fails" -eq 0 ] && echo "全部通过" || echo "失败 $fails 项"
