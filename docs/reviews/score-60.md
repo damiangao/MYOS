@@ -38,17 +38,17 @@
 
 | 项 | pi 的行为 | MYOS 现状 |
 |---|---|---|
-| `@file` 引用文件 | 命令行参数 + 输入框内 @ 补全 | ❌ |
+| `@file` 引用文件 | 命令行参数 + 输入框内 @ 补全 | ✅ 输入 `@` 有文件补全（走 `fd`），提交时带内容进消息并记 `task_input.files` |
 | 图片粘贴（ctrl+v） | 多模态输入 | ❌ |
 | 多行输入 | shift+enter / ctrl+j | ✅（Editor 自带，但提示里没写） |
 | 粘贴大段文本 | 括号粘贴、paste marker | 未验证 |
-| 命令 + 文件双补全 | `CombinedAutocompleteProvider` | 只有斜杠命令 |
+| 命令 + 文件双补全 | `CombinedAutocompleteProvider` | ✅ 直接用 pi-tui 的实现（需 `fd`） |
 
 ### A3 模型与设置（8 分）
 
 | 项 | pi 的行为 | MYOS 现状 |
 |---|---|---|
-| `/model` 选择器 | 列表选择、Ctrl+P 循环 | 只能打名字 |
+| `/model` 选择器 | 列表选择、Ctrl+P 循环 | ✅ 列表 + 打字筛选（Ctrl+P 循环未做） |
 | `/settings` | 图形化设置（默认模型、档位、压缩参数…） | ❌ |
 | `/thinking` | 按模型校验 | ✅ |
 | `/login` `/logout` | 凭据管理 | ❌（只能改 profile/env） |

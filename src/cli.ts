@@ -469,7 +469,14 @@ export async function main(argv: string[]): Promise<number> {
       signal: AbortSignal,
       onTool?: (name: string, args?: string) => void,
     ) => {
-      const r = await session.ask(text, {
+      // `@path` 提及：把文件内容带进第一条消息（照 pi 的语义），并记进事件
+      const { expandMentions } = await import('./harness/mentions.ts');
+      const mention = expandMentions(text, cwd);
+      if (mention.skipped.length) {
+        process.stderr.write(`[提及] 跳过：${mention.skipped.map((s) => `${s.path}（${s.reason}）`).join('、')}\n`);
+      }
+      const r = await session.ask(mention.text, {
+        files: mention.files,
         signal,
         onProgress: (p) => {
           if (p.kind === 'text') onProgress(p.text);
@@ -532,9 +539,18 @@ export async function main(argv: string[]): Promise<number> {
         title, hints, trust: trustPrompt, home: projHome, ctx: sessionCtx,
         inline: rest.includes('--inline'),
         cwd: cwd.split('/').pop(),
+        absCwd: cwd,
         sessionId: session.id,
         loadHistory: () => session.history(12),
         onSessionSwitched: (fn: () => void) => { onSessionSwitched = fn; },
+        listModels: async () =>
+          profileMod.listModelNames(profile)
+            .filter((x) => x.kind !== 'role')   // judge 不是聊天模型
+            .map((x) => ({
+              id: x.name,
+              name: x.name,
+              description: `${x.ref.provider}/${x.ref.model}${x.kind === 'tier' ? ' · 档位' : ''}`,
+            })),
         listSessions: async () => {
           const now = Date.now();
           // 摘要从事件流算（首句话 + 最后活动），不新增状态

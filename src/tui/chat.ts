@@ -6,9 +6,9 @@
  *
  * 用 pi-tui（pi 自己的界面库），不自研渲染。
  */
-import { Container, Editor, Loader, Markdown, ProcessTerminal, ScrollView, SelectList, Text, TuiAltScreen, TuiMainScreen, VStack, matchesKey } from '@earendil-works/pi-tui';
+import { CombinedAutocompleteProvider, Container, Editor, Loader, Markdown, ProcessTerminal, ScrollView, SelectList, Text, TuiAltScreen, TuiMainScreen, VStack, matchesKey } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
-import { SlashAutocomplete, toolLine } from './interaction.ts';
+import { SLASH_COMMANDS, findFd, toolLine } from './interaction.ts';
 import { Footer } from './footer.ts';
 import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, piThemes, dim, cyan, yellow, red } from './theme.ts';
@@ -22,6 +22,8 @@ export interface ChatTuiOptions {
   loadHistory?: () => Promise<{ role: 'user' | 'assistant'; text: string }[]>;
   /** 会话列表（供 /resume 选择；不带参数时用） */
   listSessions?: () => Promise<{ id: string; label: string }[]>;
+  /** 可选模型（供 /model 选择；不带参数时用） */
+  listModels?: () => Promise<{ id: string; name: string; description?: string }[]>;
   /** 切了会话（/new、/resume、/reload）后调用，用来清屏 + 回放新历史 + 刷新状态行 */
   onSessionSwitched?: (fn: () => void) => void;
   /** 初始状态行里的模型与档位 */
@@ -107,8 +109,10 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   }
   tui.setFocus(editor);
 
-  // 交互习惯对齐：`/` 触发命令补全，提交后进历史（↑/↓ 翻）
-  editor.setAutocompleteProvider(new SlashAutocomplete());
+  // 补全用 pi-tui 的 CombinedAutocompleteProvider：斜杠命令 + @文件路径一起补，
+  // 自写的 SlashAutocomplete 只能补命令（见 docs/plan/pi-scan.md）
+  // 文件补全依赖 `fd`（pi 的设计：没有 fd 就只补命令），探测一次
+  editor.setAutocompleteProvider(new CombinedAutocompleteProvider(SLASH_COMMANDS, opt.absCwd ?? process.cwd(), findFd()));
 
   let busy = false;
   let ctl: AbortController | undefined;
@@ -162,6 +166,49 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         tui.requestRender();
         if (!id) { resolve('已取消'); return; }
         resolve((await opt.ctx?.resume(id)) ?? '不支持');
+      };
+      list.onSelect = (item) => { void done(item.value); };
+      list.onCancel = () => { void done(); };
+    });
+  };
+
+  /** `/model` 选择器：列表 + 打字筛选（pi 的 /model 也是选的） */
+  const pickModel = async (name?: string) => {
+    if (name) return (await opt.ctx?.model(name)) ?? '不支持';
+    const models = (await opt.listModels?.()) ?? [];
+    if (!models.length) return '没有可选模型';
+    return new Promise<string>((resolve) => {
+      const list = new SelectList(
+        models.map((m) => ({ value: m.id, label: m.name, description: m.description })),
+        Math.min(models.length, 10),
+        listTheme,
+      );
+      const hint = new Text(dim('换哪个模型？（输入可筛选 · ↑↓ 选 · Enter 确认 · Esc 取消）'), 1, 0);
+      out.addChild(hint);
+      out.addChild(list);
+      tui.setFocus(list);
+      tui.requestRender();
+
+      let query = '';
+      const onType = (data: string): any => {
+        if (data === '\r' || data === '\n' || data === '\x1b') return undefined;
+        if (data === '\x7f') query = query.slice(0, -1);
+        else if (/^[\x20-\x7e\u4e00-\u9fff]+$/.test(data)) query += data;
+        else return undefined;
+        list.setFilter(query);
+        hint.setText(dim(`筛选：${query || '（全部）'}　↑↓ 选 · Enter 确认 · Esc 取消`));
+        tui.requestRender();
+        return { consume: true };
+      };
+      const offType = tui.addInputListener(onType);
+      const done = async (id?: string) => {
+        offType();
+        out.removeChild(list);
+        out.removeChild(hint);
+        tui.setFocus(editor);
+        tui.requestRender();
+        if (!id) { resolve('已取消'); return; }
+        resolve((await opt.ctx?.model(id)) ?? '不支持');
       };
       list.onSelect = (item) => { void done(item.value); };
       list.onCancel = () => { void done(); };
@@ -241,7 +288,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         resume: async (n) => show(await pickSession(n)),
         reload: async () => show(await opt.ctx?.reload()),
         trust: async () => show(await opt.ctx?.trust()),
-        model: async (name) => show(await opt.ctx?.model(name)),
+        model: async (name) => show(await pickModel(name)),
         thinking: async (level) => show(await opt.ctx?.thinking(level)),
         name: async (n) => show(await opt.ctx?.name(n)),
         session: async () => show(await opt.ctx?.session()),

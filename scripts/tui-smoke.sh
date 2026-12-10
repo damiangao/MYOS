@@ -126,6 +126,7 @@ hcheck 'weak(deepseek-flash)' 'footer 右侧显示模型与档位'
 hcheck '切到第 n 个会话\|切到某个会话' '打 / 弹出命令补全'
 hcheck 'myos --resume [0-9a-f]\{8\}' '退出时打印 resume 命令（含会话 id）'
 hcheck '输入可筛选' '会话选择器可搜索（/resume）'
+hcheck '换哪个模型' '/model 打开选择器'
 rm -rf "$HABIT_DIR" "$HOUT"
 
 [ "$fails" -eq 0 ] && echo "全部通过" || echo "失败 $fails 项"

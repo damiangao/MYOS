@@ -47,6 +47,8 @@ export interface AskOptions {
   signal?: AbortSignal;
   /** 单轮超时；到点中止并记 status='timeout'（默认 180s，等于「别无限等」） */
   timeoutMs?: number;
+  /** 本轮通过 `@path` 带进来的文件（记进事件，轨迹要能看出当时读了什么） */
+  files?: string[];
   /** 只有第一次提问该带记忆（spec/memory.md §1） */
   memory?: MemoryProvider;
 }
@@ -202,7 +204,10 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
             : { on: false },
         },
       });
-      emit({ type: 'judgment.recorded', payload: { kind: 'task_input', text: input.slice(0, 2000) } });
+      emit({
+        type: 'judgment.recorded',
+        payload: { kind: 'task_input', text: input.slice(0, 2000), ...(opts.files?.length ? { files: opts.files } : {}) },
+      });
       emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
 
       let aborted = false;

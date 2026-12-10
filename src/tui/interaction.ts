@@ -8,6 +8,7 @@
  *   - 工具调用要**看得见**（pi 在对话流里直接渲染工具名与关键参数）
  *   - 底部要有状态行（模型 / 档位 / 目录），否则用户不知道自己在跟谁说话
  */
+import { statSync } from 'node:fs';
 import type { AutocompleteItem, AutocompleteProvider, SlashCommand } from '@earendil-works/pi-tui';
 import { HELP } from './commands.ts';
 
@@ -101,3 +102,26 @@ export function modelLabel(
 
 /** `HELP` 的第一行用作提示，保证两处文案不会分叉 */
 export const HELP_HEADER = HELP.split('\n')[0];
+
+/**
+ * 文件补全需要一个 `fd` 可执行文件（pi 的 `CombinedAutocompleteProvider` 就是这么设计的：
+ * 有 fdPath 才给建议，没有就返回空）。这里探测一次，找不到就只补命令。
+ */
+export function findFd(): string | undefined {
+  for (const bin of ['fd', 'fdfind']) {
+    const found = whichSync(bin);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function whichSync(bin: string): string | undefined {
+  const paths = (process.env.PATH ?? '').split(':').filter(Boolean);
+  for (const dir of paths) {
+    const candidate = `${dir}/${bin}`;
+    try {
+      if (statSync(candidate).isFile()) return candidate;
+    } catch { /* 不在这个目录 */ }
+  }
+  return undefined;
+}
