@@ -8,6 +8,7 @@
 
 **下一个里程碑：M2 —— TUI 探索与日常任务体验超过 pi**（`docs/plan/m2-experience.md`）。
 判据是 3 个真实任务上「人工干预次数」和「卡点」不输 pi。**没过 M2 不做 recipe。**
+试用材料：`docs/reviews/trial-kit.md`（能力清单 / 该交给它什么 / pi 对照 / 评分表）。
 
 ## 与参考实现的差距（人写）
 
