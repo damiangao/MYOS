@@ -36,3 +36,18 @@ test('兼容 value.model 形状与畸形输入', () => {
   assert.deepEqual(toolCallsFrom([{ id: 'e1', value: { model: [{ content: [call('find')] }] } }]).map((c) => c.name), ['find']);
   assert.deepEqual(toolCallsFrom([{ id: 'x' }, {} as any, { id: 'y', model: 'not-an-array' as any }]), []);
 });
+
+// Tool results must be captured too, or the stream cannot replay what the model saw.
+test('toolResultsFrom takes results this turn and reports errors', async () => {
+  const { toolResultsFrom } = await import('../../src/harness/transcript.ts');
+  const entry = (id: string, name: string, text: string, isError = false) => ({
+    id,
+    model: [{ role: 'toolResult', toolName: name, isError, content: [{ type: 'text', text }] }],
+  });
+  const entries = [entry('e3', 'grep', 'src/a.ts:1: hit'), entry('e2', 'read', 'old output'), entry('e1', 'grep', 'older')];
+  const r = toolResultsFrom(entries, 'e2');
+  assert.equal(r.length, 1);
+  assert.equal(r[0]!.name, 'grep');
+  assert.match(r[0]!.text, /hit/);
+  assert.equal(r[0]!.isError, false);
+});

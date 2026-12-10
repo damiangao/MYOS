@@ -46,3 +46,35 @@ export function toolCallsFrom(entries: readonly TranscriptEntry[], sinceId?: str
 export function toolNamesOf(calls: readonly ToolCall[]): string[] {
   return [...new Set(calls.map((c) => c.name))];
 }
+
+export interface ToolResult {
+  name: string;
+  text: string;
+  isError: boolean;
+}
+
+/**
+ * Tool results from the transcript, newest-first input handled like toolCallsFrom.
+ * A result entry's `model` is `[ToolResultMessage]`; diagnostics are appended to its text.
+ */
+export function toolResultsFrom(entries: readonly TranscriptEntry[], sinceId?: string): ToolResult[] {
+  const perEntry: ToolResult[][] = [];
+  for (const it of entries) {
+    if (sinceId && it?.id === sinceId) break;
+    const one: ToolResult[] = [];
+    for (const m of entriesModelOf(it)) {
+      if ((m as any)?.role !== 'toolResult') continue;
+      const text = textOfBlocks((m as any).content);
+      if (!text) continue;
+      one.push({ name: String((m as any).toolName ?? 'tool'), text, isError: Boolean((m as any).isError) });
+    }
+    perEntry.push(one);
+  }
+  return perEntry.reverse().flat();
+}
+
+function textOfBlocks(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.filter((b: any) => b?.type === 'text').map((b: any) => b.text ?? '').join('');
+}

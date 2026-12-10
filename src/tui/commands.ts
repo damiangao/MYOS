@@ -38,6 +38,19 @@ export interface SlashContext {
   thinking: (level?: string) => Promise<void>;
   trust: () => Promise<void>;
   reload: () => Promise<void>;
+  /** Session tree rows for the interactive picker */
+  treeList?: () => Promise<{ id: string; depth: number; label: string; description: string }[]>;
+  tree: () => Promise<string>;
+  fork: () => Promise<string>;
+  clone: () => Promise<string>;
+  btw: (question: string) => Promise<string>;
+  name: (name?: string) => Promise<string>;
+  session: () => Promise<string>;
+  settings: () => Promise<string>;
+  hotkeys: () => Promise<string>;
+  compact: (instructions?: string) => Promise<string>;
+  copy: () => Promise<string>;
+  export: (dir?: string) => Promise<string>;
 }
 
 export const HELP = `命令：

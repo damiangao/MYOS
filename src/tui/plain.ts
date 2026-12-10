@@ -22,6 +22,7 @@ export interface PlainOptions {
     onDelta: (d: string) => void,
     signal: AbortSignal,
     onTool?: (name: string, args?: string) => void,
+    onToolResult?: (name: string, text: string, isError: boolean) => void,
   ) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => Promise<void> | void;
 }
@@ -40,7 +41,7 @@ export async function startPlain(o: PlainOptions): Promise<void> {
     let acc = '';
     try {
       const handled = await handleSlash(text, {
-        ask: async (prompt) => { const r = await o.ask(prompt, (d) => { acc += d; process.stdout.write(d); }, ctl!.signal); if (r.note) process.stdout.write(`\n${r.note}`); process.stdout.write('\n'); },
+        ask: async (prompt) => { const r = await o.ask(prompt, (d) => { acc += d; process.stdout.write(d); }, ctl!.signal, undefined, (n, t, e) => process.stdout.write(`\n  ${t.split('\n')[0].slice(0, 120)}${e ? ' (error)' : ''}\n`)); if (r.note) process.stdout.write(`\n${r.note}`); process.stdout.write('\n'); },
         exit: async () => { await o.onExit?.(); process.exit(0); },
         state: () => process.stdout.write('（用 `myos state` 查看，或 /init 让 agent 维护）\n'),
         help: () => process.stdout.write(HELP + '\n'),
@@ -53,6 +54,7 @@ export async function startPlain(o: PlainOptions): Promise<void> {
         fork: async () => { process.stdout.write(((await o.ctx?.fork()) ?? '不支持') + '\n'); },
         clone: async () => { process.stdout.write(((await o.ctx?.clone()) ?? '不支持') + '\n'); },
         tree: async () => { process.stdout.write(((await o.ctx?.tree()) ?? '不支持') + '\n'); },
+        treeList: () => o.ctx?.treeList?.() ?? Promise.resolve([]),
         btw: async (q) => {
           process.stdout.write('旁问（不写入历史）：\n' + ((await o.ctx?.btw(q)) ?? '不支持') + '\n\n');
         },

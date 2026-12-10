@@ -461,6 +461,29 @@ export async function main(argv: string[]): Promise<number> {
           return `旁问失败：${(e as Error).message.slice(0, 200)}`;
         }
       },
+      treeList: async () => {
+        const rows = homeMod.sessionSummaries(projHome);
+        const parentOf = new Map(rows.map((r) => [r.id, homeMod.findSession(projHome, r.id)?.parent]));
+        const children = new Map<string | undefined, typeof rows>();
+        for (const r of rows) {
+          const p = parentOf.get(r.id);
+          children.set(p, [...(children.get(p) ?? []), r]);
+        }
+        const out: { id: string; depth: number; label: string; description: string }[] = [];
+        const walk = (parent: string | undefined, depth: number) => {
+          for (const r of children.get(parent) ?? []) {
+            out.push({
+              id: r.id,
+              depth,
+              label: `${'  '.repeat(depth)}${parent ? '└ ' : ''}${r.id}`,
+              description: `${r.firstText ?? '（空会话）'}${r.id === session.id ? ' · 当前' : ''}`,
+            });
+            walk(r.id, depth + 1);
+          }
+        };
+        walk(undefined, 0);
+        return out;
+      },
       tree: async () => {
         const rows = homeMod.sessionSummaries(projHome);
         const byParent = new Map<string | undefined, typeof rows>();
@@ -552,6 +575,7 @@ export async function main(argv: string[]): Promise<number> {
       onProgress: (d: string) => void,
       signal: AbortSignal,
       onTool?: (name: string, args?: string) => void,
+      onToolResult?: (name: string, text: string, isError: boolean) => void,
     ) => {
       // `@path` mentions: file content rides along with the prompt (pi semantics) and is recorded in events
       const { expandMentions } = await import('./harness/mentions.ts');
@@ -582,6 +606,7 @@ export async function main(argv: string[]): Promise<number> {
         onProgress: (p) => {
           if (p.kind === 'text') onProgress(p.text);
           else if (p.kind === 'tool') onTool?.(p.name, (p as any).args);
+          else if (p.kind === 'toolResult') onToolResult?.(p.name, p.text, p.isError);
         },
         // Memory is recalled once, at session start, and **never for uninitialized projects** (spec/memory.md §2.1)
         memory: first && initialized ? memory : undefined,

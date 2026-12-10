@@ -17,7 +17,7 @@ import type { Agent, AgentChange } from '@earendil-works/pi-durable';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { watchProgress, type Progress } from './stream.ts';
-import { toolCallsFrom } from './transcript.ts';
+import { toolCallsFrom, toolResultsFrom } from './transcript.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
@@ -351,6 +351,23 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         const page: any = await conv.entries({ order: 'descending' } as any, 30, undefined, BACKGROUND_CONTEXT);
         const items: any[] = page?.items ?? page?.entries ?? [];
         const calls = toolCallsFrom(items, sinceId);
+        // Tool results: inline when small, blob on disk when large. This is what makes an
+        // event stream replayable for solidification without stuffing megabytes into jsonl.
+        const results = toolResultsFrom(items, sinceId);
+        for (const r of results) {
+          const inline = r.text.length <= 2000;
+          const blob = inline ? undefined : store.blob(r.text);
+          emit({
+            type: 'tool.result',
+            payload: {
+              name: r.name,
+              is_error: r.isError,
+              bytes: Buffer.byteLength(r.text),
+              ...(inline ? { text: r.text } : { blob: blob!.hash, truncated: true }),
+            },
+          });
+          opts.onProgress?.({ kind: 'toolResult', name: r.name, text: r.text, isError: r.isError });
+        }
         const emitted = new Set(events.filter((e) => e.type === 'tool.called').map((e) => (e.payload as any).name));
         for (const c of calls) {
           if (emitted.has(c.name)) continue;

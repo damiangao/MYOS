@@ -8,7 +8,7 @@
  */
 import { CombinedAutocompleteProvider, Container, Editor, Loader, Markdown, ProcessTerminal, ScrollView, SelectList, Text, TuiAltScreen, TuiMainScreen, VStack, matchesKey } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
-import { SLASH_COMMANDS, findFd, toolLine } from './interaction.ts';
+import { SLASH_COMMANDS, findFd, toolLine, toolResultLine } from './interaction.ts';
 import { Footer } from './footer.ts';
 import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, piThemes, dim, cyan, yellow, red } from './theme.ts';
@@ -62,6 +62,7 @@ export interface ChatTuiOptions {
     onProgress: (delta: string) => void,
     signal: AbortSignal,
     onTool: (name: string, args?: string) => void,
+    onToolResult?: (name: string, text: string, isError: boolean) => void,
   ) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => void | Promise<void>;
 }
@@ -215,6 +216,34 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
     });
   };
 
+  /** `/tree`: an actual picker over the session tree, not a flat text dump */
+  const pickTree = async () => {
+    const rows = (await opt.ctx?.treeList?.()) ?? [];
+    if (!rows.length) return '还没有会话';
+    return new Promise<string>((resolve) => {
+      const list = new SelectList(
+        rows.map((r) => ({ value: r.id, label: r.label, description: r.description })),
+        Math.min(rows.length, 12),
+        listTheme,
+      );
+      const hint = new Text(dim('会话树（Enter 切过去 · ↑↓ 选 · Esc 取消）'), 1, 0);
+      out.addChild(hint);
+      out.addChild(list);
+      tui.setFocus(list);
+      tui.requestRender();
+      const done = async (id?: string) => {
+        out.removeChild(list);
+        out.removeChild(hint);
+        tui.setFocus(editor);
+        tui.requestRender();
+        if (!id) { resolve('已取消'); return; }
+        resolve((await opt.ctx?.resume(id)) ?? '不支持');
+      };
+      list.onSelect = (item) => { void done(item.value); };
+      list.onCancel = () => { void done(); };
+    });
+  };
+
   const refreshStatus = async () => {
     const info = await opt.status?.();
     footer.set({
@@ -247,6 +276,10 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
       }, ctl.signal, (name, args) => {
         // Tool calls must be visible: pi renders them inline, otherwise the user cannot tell what is happening
         out.addChild(new Text(dim(toolLine(name, args)), 1, 0));
+        tui.requestRender();
+      }, (name, text, isError) => {
+        // Result folded to one line; the full body lives in the event stream or a blob
+        out.addChild(new Text(dim('  ' + toolResultLine(name, text, isError)), 1, 0));
         tui.requestRender();
       });
       // Watch updates may lag behind the final answer.
@@ -292,7 +325,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         thinking: async (level) => show(await opt.ctx?.thinking(level)),
         fork: async () => show(await opt.ctx?.fork()),
         clone: async () => show(await opt.ctx?.clone()),
-        tree: async () => show(await opt.ctx?.tree()),
+        tree: async () => show(await pickTree()),
         btw: async (q) => {
           // Side questions use an overlay: answers never enter the transcript and vanish on close (as in Claude Code /btw)
           const body = await opt.ctx?.btw(q) ?? '不支持';
@@ -307,6 +340,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         session: async () => show(await opt.ctx?.session()),
         settings: async () => show(await opt.ctx?.settings()),
         hotkeys: async () => show(await opt.ctx?.hotkeys()),
+        treeList: () => opt.ctx?.treeList?.() ?? Promise.resolve([]),
         template: (name, args) => opt.ctx?.template?.(name, args) ?? Promise.resolve(undefined),
         skillAsCommand: (name, args) => opt.ctx?.skillAsCommand?.(name, args) ?? Promise.resolve(undefined),
         compact: async (i) => show(await opt.ctx?.compact(i)),

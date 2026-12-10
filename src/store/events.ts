@@ -1,11 +1,12 @@
 /** Event store: append-only jsonl plus a global seq. The only module allowed to write to disk (spec/layout.md §4). */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 export type EventType =
   | 'run.started' | 'node.started' | 'node.succeeded' | 'node.failed'
   | 'node.skipped' | 'artifact.written' | 'observation.captured'
-  | 'judgment.recorded' | 'score.recorded' | 'context.compacted' | 'tool.called'
+  | 'judgment.recorded' | 'score.recorded' | 'context.compacted' | 'tool.called' | 'tool.result'
   | 'run.finished';
 
 export interface Event {
@@ -67,6 +68,22 @@ export class EventStore {
     const ev: Event = { ...e, seq: this.nextSeq(), ts: e.ts ?? new Date().toISOString() };
     appendFileSync(join(this.home, 'events', `${e.run_id}.jsonl`), JSON.stringify(ev) + '\n');
     return ev;
+  }
+
+  /**
+   * Store large content out of line: a content-addressed blob on disk, with the hash in the event.
+   * Keeps the event stream replayable without stuffing megabytes into jsonl.
+   */
+  blob(text: string): { hash: string; bytes: number } {
+    const hash = createHash('sha256').update(text).digest('hex').slice(0, 16);
+    const file = join(this.home, 'blobs', `${hash}.txt`);
+    if (!existsSync(file)) writeFileSync(file, text);
+    return { hash, bytes: Buffer.byteLength(text) };
+  }
+
+  readBlob(hash: string): string | undefined {
+    const file = join(this.home, 'blobs', `${hash}.txt`);
+    return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
   }
 
   readRun(runId: string): Event[] {
