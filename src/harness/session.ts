@@ -57,11 +57,18 @@ export interface AskResult {
   usage: unknown;
 }
 
+export interface HistoryItem {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
 export interface HarnessSession {
   /** 这个会话的 id */
   readonly id: string;
   ask(input: string, o?: AskOptions): Promise<AskResult>;
   settings(): Promise<Pick<Agent, 'model' | 'thinkingLevel'>>;
+  /** 已提交的对话（旧 → 新），用于 resume 后把上下文显示回界面 */
+  history(limit?: number): Promise<HistoryItem[]>;
   configure(change: Pick<AgentChange, 'model' | 'thinkingLevel'>): Promise<void>;
   close(): Promise<void>;
 }
@@ -120,6 +127,22 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   return {
     id,
     settings: () => conv.agent(BACKGROUND_CONTEXT),
+    async history(limit = 12) {
+      const page: any = await conv.entries({ order: 'descending' } as any, limit, undefined, BACKGROUND_CONTEXT);
+      const items: any[] = page?.items ?? page?.entries ?? [];
+      const out: HistoryItem[] = [];
+      for (const it of [...items].reverse()) {
+        for (const m of (it?.model ?? [])) {
+          const role = m?.role === 'user' ? 'user' : m?.role === 'assistant' ? 'assistant' : undefined;
+          if (!role) continue;
+          const text = textOf(m.content).trim();
+          // 工具轮、空回复不占界面：只显示人和模型的正文
+          if (!text) continue;
+          out.push({ role, text });
+        }
+      }
+      return out;
+    },
     configure: (change) => conv.configure(change, BACKGROUND_CONTEXT),
     async ask(input: string, opts: AskOptions = {}): Promise<AskResult> {
       const run_id = `r-${randomUUID().slice(0, 8)}`;

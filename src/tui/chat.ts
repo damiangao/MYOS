@@ -17,6 +17,12 @@ export interface ChatTuiOptions {
   cwd?: string;
   /** 当前会话 id（显示在状态行，与退出时打印的 --resume 对应） */
   sessionId?: string;
+  /** 已提交的对话，进界面时先回放（resume 后要能看见之前聊了什么） */
+  loadHistory?: () => Promise<{ role: 'user' | 'assistant'; text: string }[]>;
+  /** 会话列表（供 /resume 选择；不带参数时用） */
+  listSessions?: () => Promise<{ id: string; label: string }[]>;
+  /** 切了会话（/new、/resume、/reload）后调用，用来清屏 + 回放新历史 + 刷新状态行 */
+  onSessionSwitched?: (fn: () => void) => void;
   /** 初始状态行里的模型与档位 */
   modelLabel?: string;
   thinkingLabel?: string;
@@ -82,6 +88,35 @@ export function startChatTui(opt: ChatTuiOptions): void {
     process.exit(0);
   };
 
+  /** `/resume` 不带参数时给一个可选列表（pi / Claude Code 都是选的，不是背哈希） */
+  const pickSession = async (query?: string) => {
+    if (query) return (await opt.ctx?.resume(query)) ?? '不支持';
+    const sessions = (await opt.listSessions?.()) ?? [];
+    if (!sessions.length) return '还没有其它会话';
+    if (sessions.length === 1) return (await opt.ctx?.resume(sessions[0]!.id)) ?? '不支持';
+
+    return new Promise<string>((resolve) => {
+      const list = new SelectList(
+        sessions.map((s) => ({ value: s.id, label: s.id, description: s.label })),
+        Math.min(sessions.length, 8),
+        { selectedPrefix: cyan, selectedText: (x) => x, description: dim, scrollInfo: dim, noMatch: dim },
+      );
+      out.addChild(new Text(dim('切到哪个会话？（Esc 取消）'), 1, 0));
+      out.addChild(list);
+      tui.setFocus(list);
+      tui.requestRender();
+      const done = async (id?: string) => {
+        out.removeChild(list);
+        tui.setFocus(editor);
+        tui.requestRender();
+        if (!id) { resolve('已取消'); return; }
+        resolve((await opt.ctx?.resume(id)) ?? '不支持');
+      };
+      list.onSelect = (item) => { void done(item.value); };
+      list.onCancel = () => { void done(); };
+    });
+  };
+
   const refreshStatus = async () => {
     const info = await opt.status?.();
     status.setText(dim(statusLine({ dir: opt.cwd ?? '', model: info?.model ?? opt.modelLabel, thinking: info?.thinking ?? opt.thinkingLabel, session: opt.sessionId })));
@@ -142,7 +177,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
         state: () => show('（用 `myos state` 查看）'),
         help: () => out.addChild(new Text(HELP)),
         newSession: async () => show(await opt.ctx?.newSession()),
-        resume: async (n) => show(await opt.ctx?.resume(n)),
+        resume: async (n) => show(await pickSession(n)),
         reload: async () => show(await opt.ctx?.reload()),
         trust: async () => show(await opt.ctx?.trust()),
         model: async (name) => show(await opt.ctx?.model(name)),
@@ -175,6 +210,24 @@ export function startChatTui(opt: ChatTuiOptions): void {
   });
 
   tui.start();
+
+  const replayHistory = async () => {
+    const items = (await opt.loadHistory?.()) ?? [];
+    if (!items.length) return;
+    out.addChild(new Text(dim(`── 之前的对话（最近 ${items.length} 条） ──`), 1, 0));
+    for (const m of items) {
+      const body = m.text.length > 600 ? `${m.text.slice(0, 600)}…` : m.text;
+      out.addChild(new Text(m.role === 'user' ? dim('你 ▸ ') + body : body, 1, 0));
+    }
+    out.addChild(new Text(dim('────────────────────────────'), 1, 0));
+    tui.requestRender();
+  };
+
+  // resume 回来先回放之前的对话：否则界面一片空白，人以为上下文丢了
+  void replayHistory();
+  // 切了会话（/new、/resume）之后重新回放
+  opt.onSessionSwitched?.(() => { void replayHistory(); void refreshStatus(); });
+
   out.addChild(new Text(dim('（会话已就绪）')));
   // resume 回来的会话档位可能和 profile 默认值不同，启动即刷新一次
   void refreshStatus();

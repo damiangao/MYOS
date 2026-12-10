@@ -60,6 +60,17 @@ export function listSessions(home: string): string[] {
     .map((x) => x.id);
 }
 
+/** 会话列表（带修改时间），供 `/resume` 选择用 */
+export function listSessionInfo(home: string): { id: string; mtimeMs: number }[] {
+  const dir = join(home, 'harness');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .map((f) => /^session-(.+)\.sqlite$/.exec(f)?.[1])
+    .filter((x): x is string => Boolean(x))
+    .map((id) => ({ id, mtimeMs: statSync(join(dir, `session-${id}.sqlite`)).mtimeMs }))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
 /** 新建会话 id 并设为当前 */
 export function bumpSession(home: string): string {
   const id = newSessionId();

@@ -308,12 +308,15 @@ export async function main(argv: string[]): Promise<number> {
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
     let first = true;
 
+    // 界面拿到「会话变了」的信号后回放新历史、刷新状态行
+    let onSessionSwitched: (() => void) | undefined;
     const reopen = async (id: string) => {
       const { model, thinkingLevel } = await session.settings();
       await session.close();
       session = await openSession({ ...approvedOptions, id, model: model ?? sessionOptions.model, thinkingLevel });
       homeMod.setCurrentSession(projHome, id);
       first = true;   // 新会话重新召回一次记忆
+      onSessionSwitched?.();
     };
 
     const showThinking = async (requested?: string) => {
@@ -446,6 +449,16 @@ export async function main(argv: string[]): Promise<number> {
         title, hints, trust: trustPrompt, home: projHome, ctx: sessionCtx,
         cwd: cwd.split('/').pop(),
         sessionId: session.id,
+        loadHistory: () => session.history(12),
+        onSessionSwitched: (fn: () => void) => { onSessionSwitched = fn; },
+        listSessions: async () => {
+          const now = Date.now();
+          return homeMod.listSessionInfo(projHome).map((s) => {
+            const mins = Math.round((now - s.mtimeMs) / 60000);
+            const when = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : `${Math.round(mins / 60)} 小时前`;
+            return { id: s.id, label: `${when}${s.id === session.id ? ' · 当前' : ''}` };
+          });
+        },
         modelLabel: `${tier}(${ref.model})`,
         thinkingLabel: ref.thinking,
         status: async () => {
