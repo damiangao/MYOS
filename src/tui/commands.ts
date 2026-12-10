@@ -19,6 +19,14 @@ export const INIT_PROMPT = `请为当前仓库写一份 AGENTS.md（若已存在
 只写事实，读不到的就写「未知」并说明你查了哪些位置。`;
 
 export interface SlashContext {
+  /** 会话设置（只读视图） */
+  settings: () => Promise<string>;
+  /** 当前快捷键 */
+  hotkeys: () => Promise<string>;
+  /** 自定义模板命令：返回展开后的提示词；不认识就返回 undefined */
+  template?: (name: string, args: string) => Promise<string | undefined>;
+  /** `/skill:<name>`：返回技能正文拼成的提示词；不认识就返回 undefined */
+  skillAsCommand?: (name: string, args: string) => Promise<string | undefined>;
   ask: (text: string) => Promise<void>;
   exit: () => Promise<void>;
   state: () => void;
@@ -41,6 +49,8 @@ export const HELP = `命令：
   /trust           记住这个目录的项目信任（下次不再跳过项目级 skills）
   /name [名字]     给会话起名 / 查看当前名字
   /session         会话信息与统计（模型、上下文、累计用量）
+  /settings        看当前设置（只读，改文件后 /reload）
+  /hotkeys         看快捷键
   /compact [指令]  手动压缩上下文
   /copy            复制最后一条回答
   /export [目录]   把会话导出成 Markdown
@@ -67,6 +77,8 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
     case 'thinking': await c.thinking(rest[0]); return true;
     case 'name': await c.name(rest.join(' ').trim() || undefined); return true;
     case 'session': await c.session(); return true;
+    case 'settings': await c.settings(); return true;
+    case 'hotkeys': await c.hotkeys(); return true;
     case 'compact': await c.compact(rest.join(' ').trim() || undefined); return true;
     case 'copy': await c.copy(); return true;
     case 'export': await c.export(rest[0]); return true;
@@ -74,6 +86,18 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
     case 'state': c.state(); return true;
     case 'exit':
     case 'q': await c.exit(); return true;
-    default: c.help(); return true;
+    default: {
+      // `/skill:<name>` 优先于模板
+      if (cmd.startsWith('skill:') && c.skillAsCommand) {
+        const expanded = await c.skillAsCommand(cmd.slice('skill:'.length), rest.join(' '));
+        if (expanded !== undefined) { await c.ask(expanded); return true; }
+      }
+      if (c.template) {
+        const expanded = await c.template(cmd, rest.join(' '));
+        if (expanded !== undefined) { await c.ask(expanded); return true; }
+      }
+      c.help();
+      return true;
+    }
   }
 }

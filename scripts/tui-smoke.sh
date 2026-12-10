@@ -117,6 +117,8 @@ HOUT=$(mktemp)
   printf '\x15'; sleep 0.5
   printf '/model\r'; sleep 1        # 模型选择器
   printf '\x1b'; sleep 0.6
+  printf '/settings\r'; sleep 0.8
+  printf '/hotkeys\r'; sleep 0.8
   printf '/exit\r'; sleep 2
 ) | MYOS_HOME="$HABIT_DIR/data" HOME="$HABIT_DIR/home" timeout 40 \
     script -q /dev/null bash -c "cd '$HABIT_DIR/proj' && myos --inline --no-memory" > "$HOUT" 2>&1
@@ -129,6 +131,8 @@ hcheck '切到第 n 个会话\|切到某个会话' '打 / 弹出命令补全'
 hcheck 'myos --resume [0-9a-f]\{8\}' '退出时打印 resume 命令（含会话 id）'
 hcheck '输入可筛选' '会话选择器可搜索（/resume）'
 hcheck '换哪个模型' '/model 打开选择器'
+hcheck '当前设置' '/settings 显示设置'
+hcheck '快捷键' '/hotkeys 显示键位'
 rm -rf "$HABIT_DIR" "$HOUT"
 
 [ "$fails" -eq 0 ] && echo "全部通过" || echo "失败 $fails 项"

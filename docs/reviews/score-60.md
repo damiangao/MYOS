@@ -49,9 +49,9 @@
 | 项 | pi 的行为 | MYOS 现状 |
 |---|---|---|
 | `/model` 选择器 | 列表选择、Ctrl+P 循环 | ✅ 列表 + 打字筛选（Ctrl+P 循环未做） |
-| `/settings` | 图形化设置（默认模型、档位、压缩参数…） | ❌ |
+| `/settings` | 图形化设置 | 🟡 只读视图（模型/档位/上限/信任/模板数）+ 说明改哪里；不做万能面板 |
 | `/thinking` | 按模型校验 | ✅ |
-| `/login` `/logout` | 凭据管理 | ❌（只能改 profile/env） |
+| `/login` `/logout` | 凭据管理 | ❌ **拒绝**：env + `~/.pi/agent/auth.json` 是唯一凭据来源，再做一套就是第二个凭据库 |
 
 ### A4 可见性（12 分）— 决定"信不信它"
 
@@ -70,12 +70,12 @@
 | 项 | pi 的行为 | MYOS 现状 |
 |---|---|---|
 | 项目信任 | 启动询问，默认不信任 | ✅（刚补） |
-| skills 作为 `/skill:name` 命令 | | ❌（只能由模型调 `skill` 工具） |
-| prompt 模板（`/review` 等，`~/.pi/agent/prompts/*.md`） | | ❌ |
+| skills 作为 `/skill:name` 命令 | | ✅ 与 `skill` 工具共用一份 discovery |
+| prompt 模板 | | ✅ `~/.myos/prompts/*.md`，文件名即命令，替换语法同 pi |
 | MCP 管理 `/mcp` | 含 OAuth、工具暴露控制 | ❌ |
 | `/reload` | 重载 keybindings/extensions/skills/templates/themes | 只有扩展与 skills |
-| `/hotkeys` | 列出当前键位 | ❌ |
-| keybindings 自定义（`keybindings.json`） | | ❌ |
+| `/hotkeys` | 列出当前键位 | ✅（显示常用键与冲突） |
+| keybindings 自定义 | | ❌ 未做（pi-tui 有 KeybindingsManager，接线即可） |
 | 主题 | 内置多套 | 极简一套 |
 
 > 注：subagent 与 MCP 在 pi 里是扩展/内置能力，但对你是**日常主力**，所以 subagent 归 A 段

@@ -345,6 +345,11 @@ export async function main(argv: string[]): Promise<number> {
     const approvedOptions = { ...sessionOptions, get approve() { return approved; } };
     let session = await openSession(sessionOptions);
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
+    // prompt 模板与技能：文件即真相，启动时读一次（/reload 会重新走这里）
+    const { loadTemplates, parseArgs, expandTemplate } = await import('./harness/templates.ts');
+    const { discoverSkills } = await import('./harness/skills.ts');
+    // 项目级模板要等 trust 算完才知道能不能读（见下方 trust 计算）
+    let templates: Awaited<ReturnType<typeof loadTemplates>> = [];
     let first = true;
 
     // 界面拿到「会话变了」的信号后回放新历史、刷新状态行
@@ -397,6 +402,45 @@ export async function main(argv: string[]): Promise<number> {
         return `已记住：${trust.saveDir ?? cwd} 已受信任（下次启动生效）`;
       },
       thinking: showThinking,
+      settings: async () => {
+        const { model, thinkingLevel } = await session.settings();
+        return [
+          '当前设置（只读；改文件后 /reload）',
+          `  模型           ${model ? `${model.provider}/${model.modelId}` : '?'}`,
+          `  思考档位       ${thinkingLevel}`,
+          `  上下文上限     ${profile.tiers[tier]?.contextWindow ?? '模型默认'}`,
+          `  压缩           ${process.env.MYOS_TURN_TIMEOUT_MS ? '阈值见 profile' : 'durable 默认（自动）'}`,
+          `  单轮超时       ${process.env.MYOS_TURN_TIMEOUT_MS ?? 180000} ms`,
+          `  项目信任       ${trust.granted ? '已授权' : trust.hasProtected ? '未授权（受限）' : '无受保护资源'}`,
+          `  模板           ${templates.length} 个${templates.length ? `：${templates.map((x) => x.name).join(', ')}` : ''}`,
+          '  改哪里：profiles/default.yaml · ~/.myos/prompts/*.md · 环境变量 MYOS_*',
+        ].join('\n');
+      },
+      hotkeys: async () => {
+        const { getKeybindings } = await import('@earendil-works/pi-tui');
+        const kb = getKeybindings();
+        const rows: [string, string][] = [
+          ['Enter 发送', 'Ctrl-J 换行'],
+          ['↑/↓ 历史', 'Tab 补全'],
+          ['Ctrl-C 中断（空闲时退出）', 'Esc 取消选择器'],
+          ['PageUp/PageDown 翻转录（全屏）', '/ 命令补全 · @ 文件补全'],
+        ];
+        const conflicts = kb?.getConflicts?.() ?? [];
+        return ['快捷键', ...rows.map(([a, b]) => `  ${a.padEnd(34)} ${b}`),
+          conflicts.length ? `  冲突：${conflicts.map((c: any) => c.keybinding).join(', ')}` : ''].filter(Boolean).join('\n');
+      },
+      template: async (name: string, rest2: string) => {
+        const tpl = templates.find((x) => x.name === name);
+        if (!tpl) return undefined as any;
+        return expandTemplate(tpl.body, parseArgs(rest2));
+      },
+      skillAsCommand: async (name: string, rest2: string) => {
+        const s = discoverSkills(cwd).find((x) => x.name === name);
+        if (!s) return undefined as any;
+        const { readFileSync } = await import('node:fs');
+        const body = readFileSync(s.path, 'utf8').replace(/^---[\s\S]*?---\n/, '');
+        return `使用技能「${s.name}」：\n\n${body}\n\n${rest2}`.trim();
+      },
       name: async (want?: string) => {
         if (!want) {
           const cur = homeMod.getSessionName(projHome, session.id);
@@ -501,6 +545,7 @@ export async function main(argv: string[]): Promise<number> {
       hinted = true;
       process.stdout.write(`\n要继续这次会话：\n  cd ${cwd} && myos --resume ${session.id}\n`);
     };
+    templates = loadTemplates(cwd, { home: homeMod.baseDir(), allowProject: trust.granted });
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
     const hints = initialized ? [] : ['输入 /init 生成项目说明（AGENTS.md）。'];
     // 启动时问一次，而不是让人记一条命令（Claude Code / pi 都这么做）。
