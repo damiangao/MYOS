@@ -58,6 +58,18 @@ pi 的会话选择器用 `SelectList` + `fuzzyFilter`（都在 pi-tui 里）。�
 `textOf()` / `toolCallsFrom()` 这类函数在 pi-ai/durable 里有对应能力
 （`contentText` 等导出）。不是bug，但重复。
 
+## 2.9 已升级到 pi 1.9.0（2026-12-10）
+
+`pi-tui` / `pi-durable` / `pi-ai` / `pi-coding-agent` 全部 1.8.0 → **1.9.0**，
+142 断言 + 全部 TUI 冒烟通过。
+
+1.9 的变化对我们有用的：
+- `/model` 与 `/scoped-models` 支持模型的 `label` / `rank`（带搜索与排序）——我们做模型选择器时可以直接用
+- `ProviderModelConfig` 补了 `samplingParamsByThinkingLevel`（中转模型细化档位参数时能用）
+- 无效 `keybindings.json` 现在会告警而不是静默忽略——我们接键位配置时可以沿用这个行为
+
+1.9 的主要新增（Google AI Ultra 登录、codemode `api()` 查询、llama.cpp 模型排序）与 MYOS 当前阶段无关。
+
 ## 3. 建议的替换顺序
 
 | 顺序 | 换什么 | 为什么这个顺序 | 风险 |
