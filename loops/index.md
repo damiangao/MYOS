@@ -46,3 +46,4 @@
 | 0236 | 按 review 修 #7-#10 + 补测试 | closed | 0 | +6 | ~1h |
 | 0237 | TUI 修好（三处叠加） | closed | 0 | 0 | ~40min |
 | 0238 | /thinking 选档位（bug + 复盘） | closed | 0 | +1 | 用户报的，耗时长（见 notes 复盘） |
+| 0239 | P0：compact 实测 + 工具结果/折叠 + /tree 交互 | closed | 0 | +1 | ~1h |
