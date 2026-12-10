@@ -32,7 +32,8 @@ export function projectHome(cwd: string): string {
  * 够短、能按时间大致排序、也能在命令行里手打。
  */
 export function newSessionId(): string {
-  return uuidv7().replace(/-/g, '').slice(0, 8);
+  // 取**尾部**而不是开头：uuidv7 前 8 位是时间高位，同一毫秒内生成会撞号（实测分叉拿到了和原会话一样的 id）
+  return uuidv7().replace(/-/g, '').slice(-8);
 }
 
 /** 当前会话 id：`--new` 时换一个新的。会话 = 一个 sqlite 文件，落盘可见、可备份、可删 */
@@ -50,25 +51,87 @@ export function setCurrentSession(home: string, id: string): void {
 
 /** 已存在的会话 id（按修改时间，旧 → 新）。老的纯数字序号也算合法 id */
 export function listSessions(home: string): string[] {
-  const dir = join(home, 'harness');
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .map((f) => /^session-(.+)\.sqlite$/.exec(f)?.[1])
-    .filter((x): x is string => Boolean(x))
-    .map((id) => ({ id, mtime: statSync(join(dir, `session-${id}.sqlite`)).mtimeMs }))
-    .sort((a, b) => a.mtime - b.mtime)
-    .map((x) => x.id);
+  return listSessionInfo(home).map((s) => s.id).reverse();
+}
+
+/** 项目级共享存储：所有新会话都在这个文件里（durable 的会话可以在其中分叉） */
+export function storeDbPath(home: string): string {
+  return join(home, 'harness', 'store.sqlite');
+}
+
+export interface SessionRecord {
+  /** 对外 id（uuidv7 前 8 位，用户可见/可输入） */
+  id: string;
+  /** durable 内部的会话号 */
+  convId: number;
+  createdAt: number;
+  /** 从哪个会话分叉来的（/fork、/clone） */
+  parent?: string;
+}
+
+interface SessionIndex {
+  version: 1;
+  sessions: SessionRecord[];
+}
+
+function indexPath(home: string): string {
+  return join(home, 'harness', 'sessions.json');
+}
+
+function readIndex(home: string): SessionIndex {
+  const f = indexPath(home);
+  if (!existsSync(f)) return { version: 1, sessions: [] };
+  try {
+    const raw = JSON.parse(readFileSync(f, 'utf8')) as SessionIndex;
+    return { version: 1, sessions: Array.isArray(raw.sessions) ? raw.sessions : [] };
+  } catch {
+    return { version: 1, sessions: [] };
+  }
+}
+
+function writeIndex(home: string, idx: SessionIndex): void {
+  mkdirSync(join(home, 'harness'), { recursive: true });
+  writeFileSync(indexPath(home), JSON.stringify(idx, null, 2));
+}
+
+/** 记一个会话（id 由调用方生成，convId 来自 durable） */
+export function recordSession(home: string, rec: Omit<SessionRecord, 'createdAt'> & { createdAt?: number }): SessionRecord {
+  const idx = readIndex(home);
+  const full: SessionRecord = { createdAt: Date.now(), ...rec };
+  idx.sessions = [...idx.sessions.filter((s) => s.id !== full.id), full];
+  writeIndex(home, idx);
+  return full;
+}
+
+export function findSession(home: string, id: string): SessionRecord | undefined {
+  return readIndex(home).sessions.find((s) => s.id === id);
+}
+
+/** 老版本：一会话一个 sqlite 文件。仍然可读，用于兼容升级前的会话 */
+export function legacyDbPath(home: string, id: string): string | undefined {
+  const f = join(home, 'harness', `session-${id}.sqlite`);
+  return existsSync(f) ? f : undefined;
 }
 
 /** 会话列表（带修改时间），供 `/resume` 选择用 */
 export function listSessionInfo(home: string): { id: string; mtimeMs: number }[] {
+  const out = new Map<string, number>();
+  // 新模型：索引里的会话（时间取 store.sqlite 的 mtime 做兜底）
+  const idx = readIndex(home);
+  const store = storeDbPath(home);
+  const storeMtime = existsSync(store) ? statSync(store).mtimeMs : 0;
+  for (const s of idx.sessions) out.set(s.id, storeMtime || s.createdAt);
+  // 老模型：session-<id>.sqlite
   const dir = join(home, 'harness');
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .map((f) => /^session-(.+)\.sqlite$/.exec(f)?.[1])
-    .filter((x): x is string => Boolean(x))
-    .map((id) => ({ id, mtimeMs: statSync(join(dir, `session-${id}.sqlite`)).mtimeMs }))
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir)) {
+      const m = /^session-(.+)\.sqlite$/.exec(f);
+      if (!m) continue;
+      const id = m[1]!;
+      if (!out.has(id)) out.set(id, statSync(join(dir, f)).mtimeMs);
+    }
+  }
+  return [...out.entries()].map(([id, mtimeMs]) => ({ id, mtimeMs })).sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
 /** 会话名（配置项：不进事件流）。返回新名字或 undefined */

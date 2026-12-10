@@ -87,6 +87,25 @@ if sclean | grep -aq '正在收尾'; then echo '  PASS Ctrl-C 能中断长请求
 fi
 rm -rf "$STUCK_DIR" "$SOUT"
 
+# /fork 与 /tree 需要会话里真有消息（空会话不能分叉）
+FORK_DIR=$(mktemp -d); mkdir -p "$FORK_DIR/proj"; printf '# t\n' > "$FORK_DIR/proj/AGENTS.md"
+FOUT=$(mktemp)
+if [ -z "${DS_KEY:-}" ]; then
+  echo '  SKIP /fork 断言（没有 deepseek key）'
+else
+(
+  sleep 4; printf '只回复 OK\r'; sleep 20
+  printf '/fork\r'; sleep 2
+  printf '/tree\r'; sleep 1
+  printf '/exit\r'; sleep 2
+) | DEEPSEEK_API_KEY="$DS_KEY" MYOS_HOME="$FORK_DIR/data" HOME="$FORK_DIR/home" timeout 70 \
+    script -q /dev/null bash -c "cd '$FORK_DIR/proj' && myos --inline --no-memory" > "$FOUT" 2>&1
+fclean() { LC_ALL=C tr '\r' '\n' < "$FOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
+if fclean | grep -aq '已从此处分叉'; then echo '  PASS /fork 分出子会话'; else echo '  FAIL /fork 分出子会话'; fails=$((fails+1)); fi
+if fclean | grep -aq '当前'; then echo '  PASS /tree 显示会话树'; else echo '  FAIL /tree 显示会话树'; fails=$((fails+1)); fi
+fi
+rm -rf "$FORK_DIR" "$FOUT"
+
 # 启动时的项目信任询问（Claude Code / pi 的做法）：有受保护资源、没保存过决定时必须问一次
 TRUST_DIR=$(mktemp -d)
 mkdir -p "$TRUST_DIR/proj/.myos/extensions"

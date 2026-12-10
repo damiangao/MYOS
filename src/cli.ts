@@ -441,6 +441,36 @@ export async function main(argv: string[]): Promise<number> {
         const body = readFileSync(s.path, 'utf8').replace(/^---[\s\S]*?---\n/, '');
         return `使用技能「${s.name}」：\n\n${body}\n\n${rest2}`.trim();
       },
+      fork: async () => {
+        const parentId = session.id;      // reopen 之后就变成新会话了，先记下来
+        const newId = await session.forkAt();
+        await reopen(newId);
+        return `已从此处分叉：${newId}（父 ${parentId}）`;
+      },
+      clone: async () => {
+        const parentId = session.id;
+        const newId = await session.forkAt();
+        await reopen(newId);
+        return `已复制为新会话 ${newId}（来自 ${parentId}）`;
+      },
+      tree: async () => {
+        const rows = homeMod.sessionSummaries(projHome);
+        const byParent = new Map<string | undefined, typeof rows>();
+        for (const r of rows) {
+          const parent = homeMod.findSession(projHome, r.id)?.parent;
+          byParent.set(parent, [...(byParent.get(parent) ?? []), r]);
+        }
+        const lines: string[] = [];
+        const walk = (parent: string | undefined, depth: number) => {
+          for (const r of byParent.get(parent) ?? []) {
+            const mark = r.id === session.id ? '← 当前' : '';
+            lines.push(`${'  '.repeat(depth)}${r.parent ? '└ ' : ''}${r.id}  ${r.firstText ?? '(空)'} ${mark}`);
+            walk(r.id, depth + 1);
+          }
+        };
+        walk(undefined, 0);
+        return lines.length ? lines.join('\n') : '还没有会话';
+      },
       name: async (want?: string) => {
         if (!want) {
           const cur = homeMod.getSessionName(projHome, session.id);

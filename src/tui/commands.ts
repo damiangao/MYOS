@@ -47,6 +47,9 @@ export const HELP = `命令：
   /thinking [lvl]  查看当前档位或设置模型支持的思考等级
   /reload          重新加载扩展与 skills（写完新工具后用）
   /trust           记住这个目录的项目信任（下次不再跳过项目级 skills）
+  /fork            从这处分叉出新会话
+  /clone           复制当前会话
+  /tree            看会话树（分叉关系）
   /name [名字]     给会话起名 / 查看当前名字
   /session         会话信息与统计（模型、上下文、累计用量）
   /settings        看当前设置（只读，改文件后 /reload）
@@ -75,6 +78,9 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
       await c.resume(rest[0]); return true;
     case 'model': await c.model(rest[0]); return true;
     case 'thinking': await c.thinking(rest[0]); return true;
+    case 'fork': await c.fork(); return true;
+    case 'clone': await c.clone(); return true;
+    case 'tree': await c.tree(); return true;
     case 'name': await c.name(rest.join(' ').trim() || undefined); return true;
     case 'session': await c.session(); return true;
     case 'settings': await c.settings(); return true;

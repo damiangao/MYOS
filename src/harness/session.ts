@@ -21,7 +21,7 @@ import { toolCallsFrom } from './transcript.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
-import { bumpSession, currentSession, sessionDbPath } from './home.ts';
+import { bumpSession, currentSession, findSession, legacyDbPath, newSessionId, recordSession, storeDbPath } from './home.ts';
 import { resolveTrust, type TrustDecision } from './trust.ts';
 import { configFromEnv, exportTraces } from '../telemetry/otlp.ts';
 
@@ -92,6 +92,8 @@ export interface HarnessSession {
   compact(instructions?: string): Promise<void>;
   /** 最后一条回答的正文（/copy 用） */
   lastAnswer(): Promise<string | undefined>;
+  /** 从当前会话的某条用户消息分叉出新会话，返回新会话的对外 id */
+  forkAt(entryId?: string): Promise<string>;
   configure(change: Pick<AgentChange, 'model' | 'thinkingLevel'>): Promise<void>;
   close(): Promise<void>;
 }
@@ -108,7 +110,10 @@ function textOf(content: unknown): string {
 
 export async function openSession(o: OpenSessionOptions): Promise<HarnessSession> {
   const store = new EventStore(o.home);
-  const id = o.id ?? currentSession(o.home) ?? bumpSession(o.home);
+  // 会话身份：对外是哈希 id，对内是 durable 的会话号（存在 sessions.json 索引里）。
+  // 没有索引但有 session-<id>.sqlite 的，是升级前的老会话，直接开那个文件。
+  let id = o.id ?? currentSession(o.home) ?? bumpSession(o.home);
+  const legacy = legacyDbPath(o.home, id);
   const ctxFile = loadContext(o.cwd);
   const projectRules = renderContext(ctxFile);
   const state = readState(o.cwd);
@@ -126,7 +131,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
   mkdirSync(join(o.home, 'harness'), { recursive: true });
   const harness = await Harness.open(
-    await openNodeSqliteStorage(sessionDbPath(o.home, id)),
+    await openNodeSqliteStorage(legacy ?? storeDbPath(o.home)),
     {
       models: o.models,
       registry,
@@ -137,9 +142,25 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   );
   harness.resume();
 
-  const conv = await harness.root(BACKGROUND_CONTEXT, {
-    agent: { model: o.model, thinkingLevel: o.thinkingLevel, extensions, instructions: o.instructions },
-  });
+  const agentInit = { model: o.model, thinkingLevel: o.thinkingLevel, extensions, instructions: o.instructions };
+  let conv: any;
+  if (legacy) {
+    // 老文件：里面只有一个 root 会话
+    conv = await harness.root(BACKGROUND_CONTEXT, { agent: agentInit });
+  } else {
+    const rec = findSession(o.home, id);
+    if (rec) {
+      conv = await harness.conversation(rec.convId as any, BACKGROUND_CONTEXT);
+      if (!conv) {
+        // 索引在但存储里没有（store 被删过）：当作新会话重建，别让用户卡死
+        conv = await harness.createConversation({ ownership: 'independent', agent: agentInit } as any, BACKGROUND_CONTEXT);
+        recordSession(o.home, { id, convId: Number(conv.id) });
+      }
+    } else {
+      conv = await harness.createConversation({ ownership: 'independent', agent: agentInit } as any, BACKGROUND_CONTEXT);
+      recordSession(o.home, { id, convId: Number(conv.id) });
+    }
+  }
   // 已有会话保留原设置。校正旧版本曾写入的不受支持的档位。
   const saved = await conv.agent(BACKGROUND_CONTEXT);
   const model = saved.model && o.models.getModel(saved.model.provider, saved.model.modelId);
@@ -338,6 +359,19 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       }
 
       return { run_id, status, answer, events, usage };
+    },
+
+    async forkAt(entryId?: string) {
+      const page: any = await conv.entries({ order: 'ascending' } as any, 200, undefined, BACKGROUND_CONTEXT);
+      const items: any[] = page?.items ?? page?.entries ?? [];
+      const userEntries = items.filter((it: any) => (it.model ?? []).some((m: any) => m?.role === 'user'));
+      // 不给条目就用最后一处用户消息（= 从这里分出新的分支）
+      const at = entryId ?? userEntries[userEntries.length - 1]?.id;
+      if (!at) throw new Error('这个会话还没有可分叉的消息');
+      const forked = await conv.fork(at, { ownership: 'independent' } as any, BACKGROUND_CONTEXT);
+      const newId = newSessionId();
+      recordSession(o.home, { id: newId, convId: Number(forked.id), parent: id });
+      return newId;
     },
 
     async compact(instructions?: string) {
