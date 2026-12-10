@@ -7,8 +7,8 @@
  * no memory recall in the child, and parallel children placed in one call.
  */
 import { defineTool } from '@earendil-works/pi-durable';
-import { arr, num, obj, opt, str } from '@earendil-works/pi-schema';
-import { AssistantEntry } from '@earendil-works/pi-durable';
+import { arr, obj, opt, str } from '@earendil-works/pi-schema';
+import { AssistantEntry, UsageDoc } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { calculateCost, type Models } from '@earendil-works/pi-ai';
 
@@ -37,16 +37,15 @@ export interface DelegateRuntime {
   /** Models used for the child (same registry as the parent) */
   models: Models;
   cwd: string;
-  /** Resolve a tier to a concrete model ref; undefined tier membership means not configured */
-  resolveTier: (tier: DelegateTier) => { provider: string; modelId: string } | undefined;
-  /** Names shown to the child as its tool set */
-  extensionNames: string[];
-  /** Project rules (AGENTS.md + STATE.md) the child inherits, so it judges like the parent */
+  /** Resolve a tier to a concrete model ref plus the thinking level configured for that tier */
+  resolveTier: (tier: DelegateTier) => { provider: string; modelId: string; thinking?: string } | undefined;
+  /**
+   * Read-only extensions for children. Parallel children share one workspace, so they get
+   * read/grep/find/ls and no writer, no shell, and no `delegate` (no grandchildren).
+   */
+  childExtensions: () => Promise<any[]>;
+  /** Project rules the child inherits (AGENTS.md + STATE.md) */
   rules?: string;
-  /** Tool names the child may use (`undefined` = all) */
-  tools?: string[];
-  /** Per-child turn timeout */
-  timeoutMs?: number;
 }
 
 const ROLE_PROMPTS: Record<string, string> = {
@@ -61,9 +60,15 @@ export const MAX_DELEGATES_PER_RUN = 8;
 export async function runDelegate(
   req: DelegateRequest,
   rt: DelegateRuntime,
-  host: { harness: any },
+  host: { harness: any; context?: any; signal?: AbortSignal },
 ): Promise<DelegateOutcome> {
   const harness = host.harness;
+  /** Parent-side cancellation: the child must stop when the parent turn is interrupted */
+  const context = host.context ?? BACKGROUND_CONTEXT;
+  const signal = host.signal;
+  if (signal?.aborted) {
+    return { task: req.task, tier: req.tier === 'strong' ? 'strong' : 'weak', role: req.role, status: 'failed', text: '', model: '?', error: '父轮次已中断' };
+  }
   const tier: DelegateTier = req.tier === 'strong' ? 'strong' : 'weak';
   const ref = rt.resolveTier(tier);
   if (!ref) {
@@ -75,13 +80,22 @@ export async function runDelegate(
     conv = await harness.createConversation({
       ownership: 'independent',
       agent: {
-        model: ref,
+        model: { provider: ref.provider, modelId: ref.modelId },
+        thinkingLevel: ref.thinking,
         instructions: [rt.rules ?? '', ROLE_PROMPTS[req.role ?? ''] ?? ''].filter(Boolean).join('\n\n'),
-        extensions: undefined,
+        extensions: await rt.childExtensions(),
       },
-    } as any, BACKGROUND_CONTEXT);
-    const sub = await conv.submit({ type: 'input', content: req.task }, BACKGROUND_CONTEXT);
-    const settled: any = await sub.wait(BACKGROUND_CONTEXT);
+    } as any, context);
+    // Ctrl-C on the parent turn must stop the child, not leave it running in the background
+    const onParentAbort = () => { void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
+    signal?.addEventListener('abort', onParentAbort, { once: true });
+    let settled: any;
+    try {
+      const sub = await conv.submit({ type: 'input', content: req.task }, context);
+      settled = await sub.wait(context);
+    } finally {
+      signal?.removeEventListener('abort', onParentAbort);
+    }
     if (settled?.status !== 'done') {
       // `reason` is a short code (model_error); the message says what actually went wrong
       const detail = settled?.detail ?? settled?.error?.message ?? settled?.reason ?? settled?.status ?? 'unknown';
@@ -90,23 +104,49 @@ export async function runDelegate(
         conversation_id: String(conv.id), error: String(detail),
       };
     }
-    const entry: any = await conv.commit((tx: any) => tx.entry(AssistantEntry, settled.answer), BACKGROUND_CONTEXT);
+    const entry: any = await conv.commit((tx: any) => tx.entry(AssistantEntry, settled.answer), context);
     const msgs: any[] = entry?.model ?? [];
     const last = msgs[msgs.length - 1] ?? {};
     const text = (Array.isArray(last.content) ? last.content : [])
       .filter((b: any) => b?.type === 'text').map((b: any) => b.text ?? '').join('');
-    const usage = await harness.usage(BACKGROUND_CONTEXT);
+    // The child's own ledger: every request it made, not just the last one
+    const usage = await conversationUsage(harness, conv.id);
     return {
       task: req.task, tier, role: req.role, status: 'ok', text, model: `${last.provider ?? ref.provider}/${last.model ?? ref.modelId}`,
-      conversation_id: String(conv.id), usage: last.usage ?? null,
-      cost: estimateCost(rt.models, last),
+      conversation_id: String(conv.id), usage: usage ?? last.usage ?? null,
+      cost: usage ? usageCost(usage) : estimateCost(rt.models, last),
     };
   } catch (e) {
+    // Cancelled or failed: the child must not keep running after its parent stopped caring
+    if (conv) await conv.abort(BACKGROUND_CONTEXT).catch(() => {});
     return {
       task: req.task, tier, role: req.role, status: 'failed', text: '',
       model: label, conversation_id: conv ? String(conv.id) : undefined, error: (e as Error).message.slice(0, 300),
     };
   }
+}
+
+/** Durable keeps one usage ledger per conversation: sum its buckets */
+export async function conversationUsage(harness: any, conversationId: any): Promise<any | undefined> {
+  try {
+    const state: any = await harness.snapshot(UsageDoc, conversationId, BACKGROUND_CONTEXT);
+    if (!state) return undefined;
+    const total: any = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { total: 0 } };
+    for (const bucket of [state.models ?? {}, state.tools ?? {}]) {
+      for (const u of Object.values(bucket) as any[]) {
+        total.input += u?.input ?? 0; total.output += u?.output ?? 0;
+        total.cacheRead += u?.cacheRead ?? 0; total.cacheWrite += u?.cacheWrite ?? 0;
+        total.cost.total += u?.cost?.total ?? 0;
+      }
+    }
+    total.totalTokens = total.input + total.output + total.cacheRead + total.cacheWrite;
+    return total;
+  } catch { return undefined; }
+}
+
+function usageCost(usage: any): number | undefined {
+  const total = usage?.cost?.total;
+  return typeof total === 'number' ? total : undefined;
 }
 
 /** Catalog prices x this response's usage: the same numbers the footer shows */
@@ -123,7 +163,7 @@ function estimateCost(models: Models, last: any): number | undefined {
  */
 export interface DelegateHost {
   /** Runs the children and records the parent-child event (the session owns both) */
-  run: (requests: DelegateRequest[], rt: DelegateRuntime) => Promise<DelegateOutcome[]>;
+  run: (requests: DelegateRequest[], rt: DelegateRuntime, context: any) => Promise<DelegateOutcome[]>;
   rt: DelegateRuntime;
 }
 
@@ -139,7 +179,7 @@ export function createDelegateTool(opts: { runtime: () => DelegateHost | undefin
       tier: opt(str({ description: 'weak（默认）或 strong；升档要显式说' })),
       role: opt(str({ description: '可选角色：scout / researcher / reviewer' })),
     }),
-    execute: async (a: { task?: string; tasks?: string[]; tier?: string; role?: string }, api: any) => {
+    execute: async (a: { task?: string; tasks?: string[]; tier?: string; role?: string }, api: any, context?: any) => {
       const live = opts.runtime();
       if (!live) { api.output('委派不可用（会话还没准备好）'); return { isError: true }; }
       const list = [...(a.tasks ?? []), ...(a.task ? [a.task] : [])].map((t) => t.trim()).filter(Boolean);
@@ -150,7 +190,7 @@ export function createDelegateTool(opts: { runtime: () => DelegateHost | undefin
       }
       const tier = (a.tier === 'strong' ? 'strong' : 'weak') as DelegateTier;
       const started = Date.now();
-      const results = await live.run(list.map((task) => ({ task, tier, role: a.role })), live.rt);
+      const results = await live.run(list.map((task) => ({ task, tier, role: a.role })), live.rt, context);
       const body = results.map((r, i) => {
         const head = `#${i + 1} ${r.status === 'ok' ? '完成' : '失败'} · ${r.tier} · ${r.model}`
           + `${r.role ? ` · ${r.role}` : ''}${r.cost !== undefined ? ` · $${r.cost.toFixed(4)}` : ''}`;
@@ -176,4 +216,3 @@ export function delegateEventPayload(results: DelegateOutcome[]): Record<string,
   };
 }
 
-export { num };

@@ -18,7 +18,7 @@ import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { watchProgress, type Progress } from './stream.ts';
 import { toolEventsFrom } from './transcript.ts';
-import { runDelegate, delegateEventPayload, type DelegateOutcome, type DelegateRequest, type DelegateRuntime } from './delegate.ts';
+import { MAX_DELEGATES_PER_RUN, runDelegate, delegateEventPayload, conversationUsage, type DelegateOutcome, type DelegateRequest, type DelegateRuntime } from './delegate.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
@@ -99,7 +99,9 @@ export interface HarnessSession {
    * Run child conversations (the `delegate` tool's engine). Children are ordinary conversations,
    * so isolation and usage come from durable; this only records the parent-child event.
    */
-  delegate(requests: DelegateRequest[], rt: DelegateRuntime): Promise<DelegateOutcome[]>;
+  delegate(requests: DelegateRequest[], rt: DelegateRuntime, context?: any): Promise<DelegateOutcome[]>;
+  /** Read-only extensions children run with (parallel children must not write the same workspace) */
+  childExtensions(): Promise<any[]>;
   /** Text of the last answer (for /copy) */
   lastAnswer(): Promise<string | undefined>;
   /** Fork a new session from one user message and return the new public id */
@@ -219,11 +221,24 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     if (thinkingLevel !== saved.thinkingLevel) await conv.configure({ thinkingLevel }, BACKGROUND_CONTEXT);
   }
 
+  // Children get read-only tools: writer, shell and `delegate` itself are excluded
+  const CHILD_TOOLS = ['read', 'grep', 'find', 'ls'];
+  let childExt: Promise<any[]> | undefined;
+  const childExtensions = () => (childExt ??= buildRegistry({
+    cwd: o.cwd, tools: CHILD_TOOLS, images: false, trustProjectSkills: policy.trustProjectSkills,
+  }).then((r) => r.extensions));
+
   let pendingExport: Promise<unknown> | null = null;
   /** Usage of the latest response, used to compute context fill */
   let lastUsage: any;
   let cumulativeCost = 0;
   let otelWarned = false;
+  /** Run id of the turn in flight: the parent id delegation events point at */
+  let currentRunId: string | undefined;
+  /** Cancellation of the turn in flight, propagated to delegated children */
+  let currentAbort: AbortSignal | undefined;
+  /** Children already started per parent run, for the fan-out cap */
+  const delegateUsed = new Map<string, number>();
 
   return {
     id,
@@ -257,6 +272,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       const emit = (e: { type: Event['type']; node_id?: string; payload: Record<string, unknown> }) =>
         events.push(store.append({ ...e, run_id, correlation_id }));
 
+      currentRunId = run_id;
       const recall = opts.memory ? await opts.memory.recall(input) : null;
       const prefix = recall ? renderRecall(recall) : '';
       const { model = o.model, thinkingLevel } = await conv.agent(BACKGROUND_CONTEXT);
@@ -288,11 +304,15 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
       let aborted = false;
       let timedOut = false;
-      const onAbort = () => { aborted = true; void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
+      // One controller for the whole turn: children listen to it, so Ctrl-C stops them too
+      const turnAbort = new AbortController();
+      currentAbort = turnAbort.signal;
+      const onAbort = () => { aborted = true; turnAbort.abort(); void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
       // An agent without a timeout "thinks forever": users cannot tell slow from stuck from dead
       const timeoutMs = opts.timeoutMs ?? 180_000;
       const timer = setTimeout(() => {
         timedOut = true;
+        turnAbort.abort();
         void conv.abort(BACKGROUND_CONTEXT).catch(() => {});
       }, timeoutMs);
       if (opts.signal) {
@@ -419,8 +439,12 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         }
       } catch { /* 读不到转写不影响主流程 */ }
 
-      const usage = await harness.usage(BACKGROUND_CONTEXT);
+      // Scope: this conversation's ledger, not every conversation in the store (children have their own)
+      const usage = (await conversationUsage(harness, conv.id)) ?? await harness.usage(BACKGROUND_CONTEXT);
       emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
+      currentRunId = undefined;
+      currentAbort = undefined;
+      delegateUsed.delete(run_id);
 
       // Side-channel export: sent only with an OTEL endpoint configured; failures print one stderr line and never affect the run
       const otlp = configFromEnv();
@@ -465,11 +489,30 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       return newId;
     },
 
-    async delegate(requests: DelegateRequest[], rt: DelegateRuntime) {
+    childExtensions,
+
+    async delegate(requests: DelegateRequest[], rt: DelegateRuntime, context?: any) {
+      const parentRunId = currentRunId;
+      // Budget is per parent run, across every delegate call in it: two calls of five used to spend ten
+      const used = delegateUsed.get(parentRunId) ?? 0;
+      if (used + requests.length > MAX_DELEGATES_PER_RUN) {
+        return requests.map((r) => ({
+          task: r.task, tier: 'weak' as const, role: r.role, status: 'failed' as const, text: '',
+          model: '?', error: `本次运行已委派 ${used} 个，再要 ${requests.length} 个超过上限 ${MAX_DELEGATES_PER_RUN}`,
+        }));
+      }
+      delegateUsed.set(parentRunId, used + requests.length);
+      // Started before the children run: a long delegation must be visible while it happens
       const runId = `r-${randomUUID().slice(0, 8)}`;
-      const results = await Promise.all(requests.map((r) => runDelegate(r, rt, { harness })));
-      store.append({ type: 'run.started', run_id: runId, payload: { via: 'delegate', session: id, parent_run_id: null, count: results.length } });
-      store.append({ type: 'run.finished', run_id: runId, payload: { status: results.every((r) => r.status === 'ok') ? 'ok' : 'failed', ...delegateEventPayload(results) } });
+      store.append({
+        type: 'run.started', run_id: runId,
+        payload: { via: 'delegate', session: id, parent_run_id: parentRunId, count: requests.length },
+      });
+      const results = await Promise.all(requests.map((r) => runDelegate(r, rt, { harness, context, signal: currentAbort })));
+      store.append({
+        type: 'run.finished', run_id: runId,
+        payload: { via: 'delegate', status: results.every((r) => r.status === 'ok') ? 'ok' : 'failed', parent_run_id: parentRunId, ...delegateEventPayload(results) },
+      });
       return results;
     },
 
@@ -524,14 +567,14 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     async stats(): Promise<SessionStats> {
       const { model } = await conv.agent(BACKGROUND_CONTEXT);
       const active = model ? o.models.getModel(model.provider, model.modelId) : undefined;
-      const sum = await harness.usage(BACKGROUND_CONTEXT) as any;
+      const sum = (await conversationUsage(harness, conv.id)) as any;
       let input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cost = 0;
-      for (const u of Object.values(sum?.models ?? {}) as any[]) {
+      for (const u of [sum].filter(Boolean) as any[]) {
         input += u?.input ?? 0; output += u?.output ?? 0;
         cacheRead += u?.cacheRead ?? 0; cacheWrite += u?.cacheWrite ?? 0;
       }
       // The cost harness records depends on prices carried by the model;
-      for (const u of Object.values(sum?.models ?? {}) as any[]) cost += u?.cost?.total ?? 0;
+      cost = sum?.cost?.total ?? 0;
       const last = lastUsage ?? {};
       return {
         input, output, cacheRead, cacheWrite, cost: cumulativeCost || cost,

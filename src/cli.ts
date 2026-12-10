@@ -336,11 +336,14 @@ export async function main(argv: string[]): Promise<number> {
     }
     // Delegate runtime: weak by default, children inherit the project rules, no memory recall
     const delegateRuntime = () => ({
-      models, cwd, extensionNames: [] as string[],
+      models, cwd,
       rules: undefined as string | undefined,
+      // Children run read-only so parallel scans cannot write the same workspace
+      childExtensions: () => session.childExtensions(),
       resolveTier: (want: 'weak' | 'strong') => {
         const r = profile.tiers[want];
-        return r ? { provider: r.provider, modelId: r.model } : undefined;
+        // thinking comes from the profile: the weak tier is configured for `max`, and durable defaults to `off`
+        return r ? { provider: r.provider, modelId: r.model, thinking: r.thinking } : undefined;
       },
     });
     const sessionOptions = {

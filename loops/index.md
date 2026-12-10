@@ -48,3 +48,4 @@
 | 0238 | /thinking 选档位（bug + 复盘） | closed | 0 | +1 | 用户报的，耗时长（见 notes 复盘） |
 | 0239 | P0：compact 实测 + 工具结果/折叠 + /tree 交互 | closed | 0 | +1 | ~1h |
 | 0240 | subagent：`delegate`（并行、weak 默认、上限 8、失败隔离） | closed | 0 | +8 | ~2h |
+| 0241 | 委派返工：只读子工具、取消传导、父轮额度、事件归属、档位 | closed | 0 | +4 | ~1.5h |
