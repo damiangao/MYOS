@@ -24,14 +24,14 @@
 | 项 | pi 的行为 | MYOS 现状 |
 |---|---|---|
 | `/resume` 选择器（可搜、可跨目录） | `SessionSelectorComponent` + `fuzzyFilter`，Tab 含其它目录 | 有选择列表，无过滤、无跨目录 |
-| `/name` 会话命名 | 设置显示名 | ❌ |
-| `/session` 会话信息与统计 | 当前会话的模型/token/成本 | ❌ |
-| `/compact [指令]` 手动压缩 | 可带自定义指令 | ❌ |
+| `/name` 会话命名 | 设置显示名 | ✅ meta 文件，选择器与 `/session` 都显示 |
+| `/session` 会话信息与统计 | 当前会话的模型/token/成本 | ✅ 模型/档位/上下文/累计用量与成本 |
+| `/compact [指令]` 手动压缩 | 可带自定义指令 | ✅ 调 durable 的 compact；**端到端未实测** |
 | `/fork` 从某条消息分叉 | 新会话，从该消息起 | ✅ durable 原生 `fork(at)`，父子关系进索引 |
 | `/tree` 会话内导航 | 分支树 | 🟡 文本树（父子关系与当前标记），无交互折叠 |
 | `/clone` 复制当前分支 | 新会话副本 | ✅ 在末尾 fork |
 | `/copy` 复制上一条回答 | | ✅ |
-| `/export` 导出（HTML/JSONL） | | ❌ |
+| `/export` 导出 | HTML / JSONL | 🟡 Markdown（对话 + 用量）；HTML/JSONL 未做 |
 | **resume 后看到完整历史**（含工具调用） | 回放整段 | 部分（只有正文，无工具） |
 | `/btw` 旁问（Claude Code 有） | 用当前上下文回答，不写进历史、不占上下文 | ✅ 一次直连模型调用，答案走浮层，事件流里无记录 |
 
@@ -60,10 +60,10 @@
 |---|---|---|
 | footer：↑↓ 用量、缓存命中率 | 两行布局、右对齐、超宽截断 | 无 |
 | footer：`$` 成本 | `calculateCost` | ✅ 已接（sol 12k/400 ≈ $0.0288） |
-| footer：上下文占用 `56.9%/1.0M (auto)` | `estimateContext` + 窗口 | ❌ |
+| footer：上下文占用 | `estimateContext` + 窗口 | ✅ 用最近一次 usage 推算，显示 `%/窗口 (auto)` |
 | 工具调用渲染（名称 + 参数 + 结果折叠） | 专用组件，含 diff | 只有一行 `⏺ grep …` |
-| 长输出滚动 | `ScrollView` | ❌ inline 模式高度恒 0，需 fullscreen |
-| 重试/压缩过程可见 | 状态提示 | ❌ |
+| 长输出滚动 | `ScrollView` | ✅ 默认全屏（alt screen）+ ScrollView，PageUp/PageDown 翻 |
+| 重试/压缩过程可见 | 状态提示 | ❌ 仍缺 |
 | 上下文压缩自动触发 | 阈值 + `modelOverrides` | 从未触发过 |
 
 ### A5 项目与扩展（10 分）
