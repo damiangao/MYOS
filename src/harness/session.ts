@@ -18,6 +18,7 @@ import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { watchProgress, type Progress } from './stream.ts';
 import { toolEventsFrom } from './transcript.ts';
+import { runDelegate, delegateEventPayload, type DelegateOutcome, type DelegateRequest, type DelegateRuntime } from './delegate.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
@@ -94,6 +95,11 @@ export interface HarnessSession {
   stats(): Promise<SessionStats>;
   /** Manual compaction; resolves after the summary lands, returning what it did */
   compact(instructions?: string): Promise<{ status: CompactStatus; summaryChars: number; error?: string }>;
+  /**
+   * Run child conversations (the `delegate` tool's engine). Children are ordinary conversations,
+   * so isolation and usage come from durable; this only records the parent-child event.
+   */
+  delegate(requests: DelegateRequest[], rt: DelegateRuntime): Promise<DelegateOutcome[]>;
   /** Text of the last answer (for /copy) */
   lastAnswer(): Promise<string | undefined>;
   /** Fork a new session from one user message and return the new public id */
@@ -457,6 +463,14 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       const newId = newSessionId();
       recordSession(o.home, { id: newId, convId: Number(forked.id), parent: id });
       return newId;
+    },
+
+    async delegate(requests: DelegateRequest[], rt: DelegateRuntime) {
+      const runId = `r-${randomUUID().slice(0, 8)}`;
+      const results = await Promise.all(requests.map((r) => runDelegate(r, rt, { harness })));
+      store.append({ type: 'run.started', run_id: runId, payload: { via: 'delegate', session: id, parent_run_id: null, count: results.length } });
+      store.append({ type: 'run.finished', run_id: runId, payload: { status: results.every((r) => r.status === 'ok') ? 'ok' : 'failed', ...delegateEventPayload(results) } });
+      return results;
     },
 
     async compact(instructions?: string) {

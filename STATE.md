@@ -20,7 +20,7 @@
 - [x] 基础能力：工具 / 多轮 / 权限 / 流式 / 中断 / 会话隔离 / skills / 记忆召回
 - [x] 测量链：rubric → judge（α 0.89）→ 配对比较（三值判定）
 - [ ] 用户试用验收（清单 12 条 + 主观题）
-- [ ] M2 内的 subagent：前台委派 + 两路并行（`docs/plan/m2-subagent.md`）
+- [x] M2 内的 subagent：`delegate` 工具（单任务 / `tasks` 并行、weak 默认、上限 8、子会话独立记账）
 - [ ] 固化：从 ≥3 条轨迹归纳主路径（process discovery）
 - [x] 观测：OTLP 导出已连通（`myos otel check`，面板实测可见）
 - [ ] MCP（用量最低，计划接现成）

@@ -334,11 +334,22 @@ export async function main(argv: string[]): Promise<number> {
       process.stderr.write(`tier ${tier} 不可用（${ref.provider}）：${why}\n`);
       return 3;
     }
+    // Delegate runtime: weak by default, children inherit the project rules, no memory recall
+    const delegateRuntime = () => ({
+      models, cwd, extensionNames: [] as string[],
+      rules: undefined as string | undefined,
+      resolveTier: (want: 'weak' | 'strong') => {
+        const r = profile.tiers[want];
+        return r ? { provider: r.provider, modelId: r.model } : undefined;
+      },
+    });
     const sessionOptions = {
       home: projHome, cwd, models,
       approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'),
       model: { provider: ref.provider, modelId: ref.model },
       thinkingLevel: ref.thinking,
+      // The delegate tool needs a live session; the closure resolves at call time
+      policy: { delegate: () => (session ? { run: (reqs, rt) => session.delegate(reqs, rt), rt: delegateRuntime() } : undefined) },
     };
     // When the startup prompt chose to load, reopening must carry approve (the original flag is only a flag)
     let approved = rest.includes('--approve');

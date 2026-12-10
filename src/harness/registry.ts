@@ -21,6 +21,11 @@ export interface HarnessPolicy {
   trustProjectSkills?: boolean;
   /** Pass false to disable image scaling in the read tool (tests or diagnostics) */
   images?: boolean;
+  /**
+   * Delegate hook: set once the harness exists, so the tool can start child conversations.
+   * Left unset in one-shot runs without a harness and in tests that do not need it.
+   */
+  delegate?: () => any;
 }
 
 /**
@@ -77,6 +82,12 @@ export async function buildRegistry(policy: HarnessPolicy = {}): Promise<{
   // Prepare image support once during assembly (the first call starts Photon's worker)
   const images = policy.images === false ? undefined : await imageProcessor();
   const tools = ALL_TOOLS(policy.cwd, images).filter((t) => !allow || allow.has(t.name));
+  // Subagents: the tool exists only when a harness can actually run children
+  if (policy.delegate) {
+    const { createDelegateTool } = await import('./delegate.ts');
+    const tool = createDelegateTool({ runtime: policy.delegate });
+    if (!allow || allow.has(tool.name)) tools.push(tool as any);
+  }
 
   // Permissions: one hard rule by default — no shell command with external side effects (effects.md §5)
   const deny = (policy.denyShell ?? DEFAULT_DENY_SHELL).map((p) => new RegExp(p));
