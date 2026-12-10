@@ -112,3 +112,49 @@ S2–S7 那些：ScrollView 之外的行距/对齐、`fuzzyFilter`、`CombinedAu
 
 1. **A 段这 18 项是不是"基础"？** 有没有该加/该删的（比如 `/tree` `/clone` 你平时用吗）
 2. **批次顺序**：先可见性（1）还是先会话（2）？
+
+---
+
+## 8. 每项的 durable 判断（2026-12-10 补）
+
+> 用户要求：**「对这些功能要有自己的 durable 判断，不要照抄。」**
+>
+> 判断标准只有三条：
+> 1. 这份数据在 durable 里已经有归宿吗？有就用它，**不许另存一份**
+> 2. 断线/崩溃/换机之后，这个功能还能恢复吗？（durable 的第一性：事件与状态可重放）
+> 3. 它是为"测量"服务，还是只是手感？——只服务手感的不许污染事件流
+
+| 项 | 判断 | 在 durable 里对应什么 |
+|---|---|---|
+| `/resume` 选择器 | **改造** | 会话＝一个 sqlite 文件（已是 durable 存储），列表读文件系统元数据；`fuzzyFilter` 来自 pi-tui。不引入"会话索引表" |
+| `/name` | **改造** | 名字是会话元数据，用 durable 的 `Conversation.createOptions`/文档存，**不写进事件流**（重命名不是发生过的事） |
+| `/session` | **改造** | 统计从 `UsageDoc` + 事件流**算**出来，不存第二份 |
+| `/compact` | **采用** | 直接用 `conversation.compact(instructions)`；结果落 `context.compacted` 事件，与自动压缩同一条路径 |
+| `/fork` | **采用** | durable 原生 `forkConversation(parentId, at)`；分叉≠复制文件，且新会话继承父历史指针 |
+| `/tree` | **采用（延后）** | 同上，durable 的分支语义本来就支持；但 UI 复杂，排在 fork 之后 |
+| `/clone` | **采用** | durable fork at head 即 clone；不需要单独实现 |
+| `/copy` | **采用（本地）** | 纯本地剪贴板，不落盘、不进事件 |
+| `/export` | **改造** | 从**事件流 + 转录**导出，不是导出 pi 的 session 格式；导出内容可重放 |
+| `/share` | **拒绝** | 上传到第三方 = 把客户代码发出去，且要钱。MYOS 是本地工具，不做 |
+| `@file` | **采用** | 提交前展开文件内容，并在事件里记 `files: [...]`（轨迹要能看出"当时看的哪个版本"） |
+| 图片粘贴 | **延后（有判断）** | pi-ai 支持 image content，durable 能存；但成本与隐私都放大。等有真实用例再做 |
+| `/model` 选择器 | **采用** | 选择器是 UI，落到 `conv.configure({model})`——已被事件记录（`run.started.model`） |
+| `/settings` | **改造（最小）** | 只暴露 durable 里真实存在的设置（compaction / maxTurns / retry），不做"万能设置面板" |
+| `/login` `/logout` | **拒绝（有判断）** | MYOS 的凭据来源是 env 与 `~/.pi/agent/auth.json`；再做一套 OAuth 等于第二个凭据库，违背"单一真相" |
+| footer 用量/成本 | **采用** | 用量来自 `UsageDoc`，成本用 pi-ai 的 `calculateCost`，上下文用最近一次 usage 推算。**不新增计数器** |
+| 工具调用渲染 | **采用** | 渲染的数据来自事件流（`tool.called`），UI 只是呈现 |
+| 滚动 `ScrollView` | **采用** | pi-tui 现成组件，纯 UI |
+| 重试可见 | **改造** | 数据源是 `pi.live.generation.retry`（durable 的 live 文档），不额外记事件（重试是过程，不是结果） |
+| 压缩自动触发 | **采用** | durable 出厂行为，只需把阈值放进 profile |
+| skills as `/skill:name` | **采用** | 与现有 `skill` 工具同一份 discovery 结果，不新增索引 |
+| prompt 模板 | **采用** | 文件即真相（`~/.pi/agent/prompts/*.md`），不建库 |
+| `/mcp` | **暂不做（M2 外）** | 需要进程管理与 OAuth；先把基础功能做完 |
+| `/hotkeys` + keybindings | **采用** | pi-tui 有 `KeybindingsManager`，直接 import，配置走文件 |
+| 主题 | **采用（最小）** | pi-tui 的 `styleText`；先只保证深色可读 |
+| `/changelog` `/bug` | **拒绝** | 属于 pi 的产品运营，MYOS 不做 |
+
+### 三条由此得出的硬规矩
+
+1. **不进事件流的东西**：重命名、主题、键位、UI 开关——这些是"配置"，不是"发生过的事"。
+2. **不另存一份的东西**：用量、成本、会话列表、会话统计——全部从 durable 的文档与事件**算**。
+3. **不做的功能要写理由**：`/share`、`/login`、`/changelog` 明确拒绝，理由写在这里，避免下次又讨论一遍。

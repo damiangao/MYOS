@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createModels, createProvider, envApiKeyAuth, type Models } from '@earendil-works/pi-ai';
-import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
+import { builtinProviders, getBuiltinModel } from '@earendil-works/pi-ai/providers/all';
 import * as anthropicApi from '@earendil-works/pi-ai/api/anthropic-messages';
 import * as openaiApi from '@earendil-works/pi-ai/api/openai-completions';
 import type { ModelRef, Profile } from './profile.ts';
@@ -38,22 +38,43 @@ function allRefs(p: Profile): ModelRef[] {
   return out;
 }
 
-/** 直连中转的模型条目：pi-ai 的 catalog 里没有它，需要自己声明 */
+/**
+ * 中转模型条目：**元数据优先从 pi-ai 目录取**，只覆盖 provider / baseUrl / 协议。
+ *
+ * 为什么：目录里有同 id 模型的价格、上下文窗口、输出上限、档位表。
+ * 早前手写这些字段，结果是成本恒 0、窗口写成 200K、Sol/Opus 的 max 档被抹掉。
+ * 目录里查不到（自建模型）才退回保守默认值。
+ */
 function relayModel(ref: ModelRef) {
-  const anthropic = ref.protocol === 'anthropic';
-  return {
-    type: 'chat',
-    id: ref.model,
-    name: ref.model,
-    provider: ref.provider,
-    api: anthropic ? 'anthropic-messages' : 'openai-completions',
-    baseUrl: ref.baseUrl,
+  // 有优先级：同 id 在多个 provider 下都有（例如 azure 也挂了 openai 的模型），
+  // 取到 azure 的条目会带来 azure 专属的 compat，行为会变。
+  const order = ['openai', 'anthropic', 'google', 'deepseek', 'xai', 'mistral'];
+  const ids = [...order, ...builtinProviders().map((p) => p.id).filter((id) => !order.includes(id))];
+  const fromCatalog = ids
+    .map((id) => { try { return getBuiltinModel(id as any, ref.model as any); } catch { return undefined; } })
+    .find(Boolean) as any;
+
+  const anthropic = ref.protocol === 'anthropic' || fromCatalog?.api === 'anthropic-messages';
+  const base = fromCatalog ?? {
     reasoning: true,
     input: ['text'],
     output: ['text'],
-    contextWindow: ref.contextWindow ?? 200_000,
+    contextWindow: 200_000,
     maxTokens: 16_000,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  };
+
+  return {
+    ...base,
+    type: 'chat',
+    id: ref.model,
+    name: fromCatalog?.name ?? ref.model,
+    provider: ref.provider,
+    // 只保留我们注册了实现的两种协议；目录里的 api（如 openai-responses）不适用于中转
+    api: anthropic ? 'anthropic-messages' : 'openai-completions',
+    baseUrl: ref.baseUrl,
+    // profile 显式声明的窗口优先（例如按计价分档线收窄）
+    ...(ref.contextWindow ? { contextWindow: ref.contextWindow } : {}),
   } as any;
 }
 

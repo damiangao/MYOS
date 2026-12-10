@@ -12,7 +12,7 @@ import { Harness, AssistantEntry, DEFAULT_COMPACTION_POLICY } from '@earendil-wo
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
-import { clampThinkingLevel, type Models, type ModelThinkingLevel } from '@earendil-works/pi-ai';
+import { calculateCost, clampThinkingLevel, type Models, type ModelThinkingLevel } from '@earendil-works/pi-ai';
 import type { Agent, AgentChange } from '@earendil-works/pi-durable';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
@@ -57,6 +57,19 @@ export interface AskResult {
   usage: unknown;
 }
 
+/** 会话累计用量 + 上下文占用，给底部状态行用 */
+export interface SessionStats {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  cost: number;
+  /** 上一次请求实际占用的上下文（input + cacheRead + output） */
+  contextTokens: number;
+  contextWindow: number;
+  autoCompact: boolean;
+}
+
 export interface HistoryItem {
   role: 'user' | 'assistant';
   text: string;
@@ -69,6 +82,8 @@ export interface HarnessSession {
   settings(): Promise<Pick<Agent, 'model' | 'thinkingLevel'>>;
   /** 已提交的对话（旧 → 新），用于 resume 后把上下文显示回界面 */
   history(limit?: number): Promise<HistoryItem[]>;
+  /** 累计用量与上下文占用（底部状态行） */
+  stats(): Promise<SessionStats>;
   configure(change: Pick<AgentChange, 'model' | 'thinkingLevel'>): Promise<void>;
   close(): Promise<void>;
 }
@@ -126,6 +141,9 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   }
 
   let pendingExport: Promise<unknown> | null = null;
+  /** 最近一次响应的 usage：用来算上下文占用 */
+  let lastUsage: any;
+  let cumulativeCost = 0;
 
   return {
     id,
@@ -231,10 +249,18 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
             status = 'failed';
             emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: 'empty_answer', stop_reason: last.stopReason } });
           } else {
+            // 成本：目录里的单价 × 本次 usage（pi-ai 的 calculateCost）
+            const active = last.provider && last.model
+              ? o.models.getModel(last.provider, last.model)
+              : undefined;
+            const cost = active && last.usage ? calculateCost(active, last.usage) : undefined;
+            if (last.usage) lastUsage = last.usage;
+            if (cost) cumulativeCost += cost.total;
             emit({
               type: 'node.succeeded',
               node_id: 'turn-1',
               payload: {
+                cost: cost ? { total: cost.total, from_provider: cost.totalFromProvider ?? false } : null,
                 output: answer.slice(0, 2000),
                 model: `${last.provider ?? ''}/${last.model ?? ''}`,
                 stop_reason: last.stopReason,
@@ -282,6 +308,26 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       }
 
       return { run_id, status, answer, events, usage };
+    },
+
+    async stats(): Promise<SessionStats> {
+      const { model } = await conv.agent(BACKGROUND_CONTEXT);
+      const active = model ? o.models.getModel(model.provider, model.modelId) : undefined;
+      const sum = await harness.usage(BACKGROUND_CONTEXT) as any;
+      let input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cost = 0;
+      for (const u of Object.values(sum?.models ?? {}) as any[]) {
+        input += u?.input ?? 0; output += u?.output ?? 0;
+        cacheRead += u?.cacheRead ?? 0; cacheWrite += u?.cacheWrite ?? 0;
+      }
+      // harness 记的 cost 依赖模型自带价目；
+      for (const u of Object.values(sum?.models ?? {}) as any[]) cost += u?.cost?.total ?? 0;
+      const last = lastUsage ?? {};
+      return {
+        input, output, cacheRead, cacheWrite, cost: cumulativeCost || cost,
+        contextTokens: (last.input ?? 0) + (last.cacheRead ?? 0) + (last.output ?? 0),
+        contextWindow: active?.contextWindow ?? 0,
+        autoCompact: true,
+      };
     },
 
     async close() {
