@@ -8,7 +8,7 @@ import type { Context } from '@earendil-works/chord/context';
 
 export type Progress =
   | { kind: 'text'; text: string }
-  | { kind: 'tool'; name: string }
+  | { kind: 'tool'; name: string; args?: string }
   | { kind: 'generation'; attempt: number }
   | { kind: 'retry'; error: string }
   | { kind: 'compacted'; trigger: string; blocking: boolean; attempt: number };

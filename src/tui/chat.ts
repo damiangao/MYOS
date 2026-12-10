@@ -6,9 +6,10 @@
  *
  * 用 pi-tui（pi 自己的界面库），不自研渲染。
  */
-import { Container, Editor, Markdown, ProcessTerminal, SelectList, Text, TuiMainScreen, matchesKey, Loader } from '@earendil-works/pi-tui';
+import { Container, Editor, Loader, Markdown, ProcessTerminal, SelectList, Text, TuiMainScreen, matchesKey } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
-import { SlashAutocomplete, statusLine, toolLine } from './interaction.ts';
+import { SlashAutocomplete, toolLine } from './interaction.ts';
+import { Footer } from './footer.ts';
 import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
 
@@ -26,8 +27,10 @@ export interface ChatTuiOptions {
   /** 初始状态行里的模型与档位 */
   modelLabel?: string;
   thinkingLabel?: string;
-  /** 每轮结束后重新取一次，状态行据此刷新（换模型/改档位后不会骗人） */
-  status?: () => Promise<{ model?: string; thinking?: string }>;
+  /** 每轮结束后重新取一次，footer 据此刷新（用量、成本、上下文占用） */
+  status?: () => Promise<{ model?: string; thinking?: string; usage?: import('./footer.ts').FooterUsage }>;
+  /** 当前 git 分支（footer 第一行照 pi 显示） */
+  branch?: string;
   /** 启动提示（未初始化、信任未授予等），进界面后显示，避免建屏时被清掉 */
   hints?: string[];
   /**
@@ -66,14 +69,18 @@ export function startChatTui(opt: ChatTuiOptions): void {
   const out = new Container();
   const editor = new Editor(tui, editorTheme as any, { paddingX: 1 });
 
-  // 底部状态行（pi 也有）：不知道自己在跟谁说话时，人会以为模型没换成功
-  const status = new Text(dim(statusLine({ dir: opt.cwd ?? '', model: opt.modelLabel, thinking: opt.thinkingLabel, session: opt.sessionId })));
-  tui.addChild(new Text(cyan(opt.title)));
-  tui.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断 · /exit 退出'), 1, 0));
-  for (const h of opt.hints ?? []) tui.addChild(new Text(yellow(h), 1, 0));
+  // 布局照 pi 的 chat-viewport：转录区是 ScrollView（可翻），底部 dock 固定放 editor + footer
+  const footer = new Footer(dim);
+  out.addChild(new Text(cyan(opt.title)));
+  out.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断 · /exit 退出'), 1, 0));
+  for (const h of opt.hints ?? []) out.addChild(new Text(yellow(h), 1, 0));
+
+  // shortcut: inline 模式（TuiMainScreen）没有滚动的布局引擎，ScrollView 在这里高度恒为 0、
+  // 什么也不画。可滚动的转录区要做成 fullscreen（TuiAltScreen + VStack + ScrollView），
+  // 那是独立一档工作，见 docs/plan/pi-scan.md 的 A4。这里先用普通容器，保证内容能看见。
   tui.addChild(out);
   tui.addChild(editor);
-  tui.addChild(status);
+  tui.addChild(footer);
   tui.setFocus(editor);
 
   // 交互习惯对齐：`/` 触发命令补全，提交后进历史（↑/↓ 翻）
@@ -119,7 +126,11 @@ export function startChatTui(opt: ChatTuiOptions): void {
 
   const refreshStatus = async () => {
     const info = await opt.status?.();
-    status.setText(dim(statusLine({ dir: opt.cwd ?? '', model: info?.model ?? opt.modelLabel, thinking: info?.thinking ?? opt.thinkingLabel, session: opt.sessionId })));
+    footer.set({
+      pwd: `${opt.cwd ?? ''}${opt.branch ? ` (${opt.branch})` : ''}${opt.sessionId ? ` · ${opt.sessionId}` : ''}`,
+      model: info?.model ?? opt.modelLabel ?? '',
+      usage: info?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, contextWindow: 0, autoCompact: true },
+    });
     tui.requestRender();
   };
 

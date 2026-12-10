@@ -85,6 +85,16 @@ pi-durable 导出 `ConversationTranscript`，负责分页、gap、"加载更早"
    `history()` 返回值，没验"用户重开终端后看到什么"。这就是 20 分和 60 分的差距。
 3. **半成品当完成品报**。resume 只做了"打印命令"，没做"显示历史"就宣布可用。
 
+## 2.5 批 1 已完成的部分（2026-12-10）
+
+| 项 | 结果 |
+|---|---|
+| 模型元数据 | 改从 pi-ai 目录取（成本/窗口/输出上限/档位），手写的那份全错 |
+| 成本 | `calculateCost` 接入：sol 一次 12k/400 ≈ `$0.0288`，deepseek ≈ `$0.0041` |
+| footer | 两行、右对齐、超宽截断（`visibleWidth`/`truncateToWidth`），字段照 pi：`↑↓R W CH% $ 上下文 (auto)` |
+| 工具可见 | `⏺ grep "pattern":"createRegistry"`、`⏺ read "path":…` 出现在对话流里（含快工具补报） |
+| 滚动 | **未完成**：inline 模式下 `ScrollView` 高度恒 0，需要 fullscreen（`TuiAltScreen` + `VStack`）才能滚；已记入待办 |
+
 ## 3. 修复顺序（先做能用，再做好看）
 
 | 顺序 | 修什么 | 验收方式（必须是用户可见的现象） |

@@ -288,7 +288,11 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         const calls = toolCallsFrom(items, sinceId);
         const emitted = new Set(events.filter((e) => e.type === 'tool.called').map((e) => (e.payload as any).name));
         for (const c of calls) {
-          if (!emitted.has(c.name)) emit({ type: 'tool.called', payload: { name: c.name, args: c.args, source: 'transcript' } });
+          if (emitted.has(c.name)) continue;
+          emit({ type: 'tool.called', payload: { name: c.name, args: c.args, source: 'transcript' } });
+          // 快工具（grep/find/ls）常在两次进度回调之间就结束，watch 抓不到；
+          // 这里补一次，保证界面上也能看见它调过什么，而不是只有事件里有
+          opts.onProgress?.({ kind: 'tool', name: c.name, args: c.args });
         }
       } catch { /* 读不到转写不影响主流程 */ }
 

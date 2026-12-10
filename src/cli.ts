@@ -3,6 +3,7 @@
  * MYOS CLI 入口。启动不得发起任何网络请求（--version < 200ms）。
  * 退出码（spec/cli.md §3）：0 成功 / 1 检查未通过 / 2 用法 / 3 环境 / 4 预算 / 5 输入无效
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -29,6 +30,16 @@ function resolveTierName(profile: { tiers: Record<string, { provider: string; mo
 
 export function home(): string {
   return process.env.MYOS_HOME ?? join(process.env.HOME ?? '.', '.myos');
+}
+
+/** 当前目录的 git 分支（footer 第一行）；拿不到就空着，别报错 */
+export function branchName(cwd: string): string | undefined {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return out && out !== 'HEAD' ? out : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function usage(): void {
@@ -461,9 +472,15 @@ export async function main(argv: string[]): Promise<number> {
         },
         modelLabel: `${tier}(${ref.model})`,
         thinkingLabel: ref.thinking,
+        branch: branchName(cwd),
         status: async () => {
           const { model, thinkingLevel } = await session.settings();
-          return { model: modelLabel(profile, model), thinking: thinkingLevel };
+          const active = model && models.getModel(model.provider, model.modelId);
+          const stats = await session.stats();
+          const label = modelLabel(profile, model) ?? 'no-model';
+          // 右侧照 pi：provider 在需要时前置，reasoning 模型带档位
+          const right = active?.reasoning ? `${label} • ${thinkingLevel === 'off' ? 'thinking off' : thinkingLevel}` : label;
+          return { model: right, thinking: thinkingLevel, usage: { ...stats } };
         },
         ask: askFn,
         onExit: async () => { resumeHint(); await session.close(); },

@@ -9,6 +9,7 @@
  * 宽度计算用 pi-tui 的 `visibleWidth` / `truncateToWidth`（自带 ANSI 处理），不自己算。
  */
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
+import type { Component } from '@earendil-works/pi-tui';
 
 export interface FooterUsage {
   input: number;
@@ -81,4 +82,30 @@ export function renderFooter(opts: {
       : dim(truncateToWidth(left, width, '...'));
   }
   return [pwdLine, line];
+}
+
+/**
+ *  Footer 组件：pi 的 footer 也是 `Component`（`render(width)`），不是一段静态文本——
+ *  宽度由布局在渲染时给定，所以右对齐与截断才准。
+ */
+export class Footer implements Component {
+  private pwd = '';
+  private model = '';
+  private usage: FooterUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, contextWindow: 0, autoCompact: true };
+  private readonly dim: (s: string) => string;
+
+  constructor(dim: (s: string) => string) {
+    this.dim = dim;
+  }
+
+  set(data: { pwd: string; model: string; usage: FooterUsage }): void {
+    this.pwd = data.pwd;
+    this.model = data.model;
+    this.usage = data.usage;
+  }
+
+  render(width: number): string[] {
+    if (!this.pwd && !this.model) return [];
+    return renderFooter({ pwd: this.pwd, usage: this.usage, model: this.model, width, dim: this.dim });
+  }
 }

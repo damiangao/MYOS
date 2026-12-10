@@ -86,7 +86,8 @@ HOUT=$(mktemp)
 
 hclean() { LC_ALL=C tr '\r' '\n' < "$HOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
 hcheck() { if hclean | grep -aq "$1"; then echo "  PASS $2"; else echo "  FAIL $2"; fails=$((fails+1)); fi; }
-hcheck 'proj · weak(deepseek-flash) · thinking' '底部状态行（模型 + 档位）'
+hcheck '(auto)' 'footer 显示上下文占用与自动压缩标记'
+hcheck 'weak(deepseek-flash)' 'footer 右侧显示模型与档位'
 hcheck '切到第 n 个会话\|切到某个会话' '打 / 弹出命令补全'
 hcheck 'myos --resume [0-9a-f]\{8\}' '退出时打印 resume 命令（含会话 id）'
 rm -rf "$HABIT_DIR" "$HOUT"
