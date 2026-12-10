@@ -287,6 +287,9 @@ export async function main(argv: string[]): Promise<number> {
       model: { provider: ref.provider, modelId: ref.model },
       thinkingLevel: ref.thinking,
     };
+    // 用户在启动询问里选了加载时，重开会话要带上 approve（原 flag 仍然只是 flag）
+    let approved = rest.includes('--approve');
+    const approvedOptions = { ...sessionOptions, get approve() { return approved; } };
     let session = await openSession(sessionOptions);
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
     let first = true;
@@ -294,7 +297,7 @@ export async function main(argv: string[]): Promise<number> {
     const reopen = async (index: number) => {
       const { model, thinkingLevel } = await session.settings();
       await session.close();
-      session = await openSession({ ...sessionOptions, index, model: model ?? sessionOptions.model, thinkingLevel });
+      session = await openSession({ ...approvedOptions, index, model: model ?? sessionOptions.model, thinkingLevel });
       homeMod.setCurrentSession(projHome, index);
       first = true;   // 新会话重新召回一次记忆
     };
@@ -329,7 +332,7 @@ export async function main(argv: string[]): Promise<number> {
         return `已重新加载（扩展与 skills 已刷新，会话 #${session.index} 保留）`;
       },
       trust: async () => {
-        await trustMod.saveTrust(trust.saveDir ?? cwd, true);
+        await trustMod.saveTrust(trust.saveDir ?? cwd, true, homeMod.baseDir());
         return `已记住：${trust.saveDir ?? cwd} 已受信任（下次启动生效）`;
       },
       thinking: showThinking,
@@ -368,13 +371,32 @@ export async function main(argv: string[]): Promise<number> {
     };
     const initialized = (await import('node:fs')).existsSync((await import('node:path')).join(cwd, 'AGENTS.md'));
     const trustMod = await import('./harness/trust.ts');
-    const trust = trustMod.resolveTrust(cwd, { approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve') });
-    if (trust.hasProtected && !trust.granted) {
-      process.stdout.write(`这个目录有项目级 skills（${trust.protectedPaths.length} 处），未获信任，已跳过。\n`);
-      process.stdout.write(`授权：myos --approve（本次）或 /trust（记住这个目录）\n`);
+    const trust = trustMod.resolveTrust(cwd, { approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'), home: homeMod.baseDir() });
+    // 有界面时交给 TUI 里的选择框问；无界面时才打这行字
+    if (trust.hasProtected && !trust.granted && rest.includes('--plain')) {
+      process.stderr.write(`这个目录有 ${trust.protectedPaths.length} 处可执行资源，未信任，已跳过（--approve 或 /trust 可授权）\n`);
     }
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
     const hints = initialized ? [] : ['输入 /init 生成项目说明（AGENTS.md）。'];
+    // 启动时问一次，而不是让人记一条命令（Claude Code / pi 都这么做）。
+    // 无界面时（--plain、管道）不问，直接不加载——和 pi 的 -p 一致。
+    const trustPrompt = trust.hasProtected && trust.source === 'default' && !rest.includes('--plain')
+      ? {
+          // 显示成相对路径：绝对路径太长会被终端折行，看不出是哪一处
+          paths: trust.protectedPaths.map((p) => (p.startsWith(cwd + '/') ? p.slice(cwd.length + 1) : p)),
+          choose: async (choice: 'once' | 'always' | 'deny') => {
+            if (choice === 'deny') return '这次不加载项目级的 skills 与扩展';
+            approved = true;
+            if (choice === 'always') {
+              trustMod.saveTrust(trust.saveDir ?? cwd, true, homeMod.baseDir());
+              await reopen(Number(session.index));
+              return `已受信任并记住：${trust.saveDir ?? cwd}（项目级 skills 与扩展已生效）`;
+            }
+            await reopen(Number(session.index));
+            return '本次已加载（下次进来还会再问）';
+          },
+        }
+      : undefined;
 
     if (rest.includes('--plain')) {
       const { startPlain } = await import('./tui/plain.ts');
@@ -384,7 +406,7 @@ export async function main(argv: string[]): Promise<number> {
 
     try {
       startChatTui({
-        title, hints, home: projHome, ctx: sessionCtx,
+        title, hints, trust: trustPrompt, home: projHome, ctx: sessionCtx,
         ask: askFn,
         onExit: async () => { await session.close(); },
       });

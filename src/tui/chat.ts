@@ -6,7 +6,7 @@
  *
  * 用 pi-tui（pi 自己的界面库），不自研渲染。
  */
-import { Container, Editor, Markdown, ProcessTerminal, Text, TuiMainScreen, matchesKey, Loader } from '@earendil-works/pi-tui';
+import { Container, Editor, Markdown, ProcessTerminal, SelectList, Text, TuiMainScreen, matchesKey, Loader } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
 import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
@@ -14,6 +14,16 @@ import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
 export interface ChatTuiOptions {
   /** 启动提示（未初始化、信任未授予等），进界面后显示，避免建屏时被清掉 */
   hints?: string[];
+  /**
+   * 项目信任询问。有受保护资源、且还没保存过决定时才传。
+   * 为什么要问：`.claude/skills`、`.myos/extensions` 会指挥模型或执行代码，
+   * 进一个不可信仓库就自动加载它们，等于让别人的仓库改你的 agent。
+   */
+  trust?: {
+    paths: string[];
+    /** 用户选完：返回一行结果给人看；'remember' 时调用方负责写 trust.json */
+    choose: (choice: 'once' | 'always' | 'deny') => Promise<string>;
+  };
   title: string;
   /** 判断写到哪个项目 home */
   home: string;
@@ -130,4 +140,39 @@ export function startChatTui(opt: ChatTuiOptions): void {
 
   tui.start();
   out.addChild(new Text(dim('（会话已就绪）')));
+
+  if (opt.trust) void askTrust(opt.trust);
+
+  /** 启动即问一次；默认选中「不加载」，与 Claude Code / pi 一致 */
+  async function askTrust(trust: NonNullable<ChatTuiOptions['trust']>) {
+    const list = new SelectList(
+      [
+        { value: 'deny', label: '这次不加载', description: '只读这个目录的文本文件；skills 与扩展都不生效' },
+        { value: 'once', label: '加载一次', description: '本次会话生效；下次进这个目录还会再问' },
+        { value: 'always', label: '加载并记住', description: `写进 ~/.myos/trust.json；以后不再问这个目录` },
+      ],
+      3,
+      {
+        selectedPrefix: cyan, selectedText: (s) => s, description: dim,
+        scrollInfo: dim, noMatch: dim,
+      },
+    );
+    out.addChild(new Text(yellow('这个目录里有会影响 agent 的东西：'), 1, 0));
+    for (const p of trust.paths.slice(0, 6)) out.addChild(new Text(dim('  ' + p), 1, 0));
+    if (trust.paths.length > 6) out.addChild(new Text(dim(`  …还有 ${trust.paths.length - 6} 处`), 1, 0));
+    out.addChild(new Text(dim('它们会指挥模型或执行代码。要不要加载？'), 1, 0));
+    out.addChild(list);
+    tui.setFocus(list);
+    tui.requestRender();
+
+    const finish = async (choice: 'once' | 'always' | 'deny') => {
+      out.removeChild(list);
+      out.addChild(new Text(dim(await trust.choose(choice))));
+      tui.setFocus(editor);
+      tui.requestRender();
+    };
+    list.onSelect = (item) => { void finish(item.value as 'once' | 'always' | 'deny'); };
+    // Esc = 不加载（保守默认）
+    list.onCancel = () => { void finish('deny'); };
+  }
 }

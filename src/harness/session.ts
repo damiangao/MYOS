@@ -82,7 +82,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   const ctxFile = loadContext(o.cwd);
   const projectRules = renderContext(ctxFile);
   const state = readState(o.cwd);
-  const trust: TrustDecision = resolveTrust(o.cwd, { approve: o.approve, noApprove: o.noApprove });
+  const trust: TrustDecision = resolveTrust(o.cwd, { approve: o.approve, noApprove: o.noApprove, home: o.home.split('/harness')[0] });
   const policy: HarnessPolicy = {
     ...o.policy,
     cwd: o.cwd,

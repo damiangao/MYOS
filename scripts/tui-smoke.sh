@@ -58,5 +58,21 @@ if bclean | grep -aq '还在忙上一条'; then echo '  PASS 忙时提交保留�
 if bclean | grep -aq '思考档位已设为 off'; then echo '  PASS 忙后回车能执行'; else echo '  FAIL 忙后回车能执行'; fails=$((fails+1)); fi
 rm -rf "$BUSY_DIR" "$BOUT"
 
+# 启动时的项目信任询问（Claude Code / pi 的做法）：有受保护资源、没保存过决定时必须问一次
+TRUST_DIR=$(mktemp -d)
+mkdir -p "$TRUST_DIR/proj/.myos/extensions"
+echo 'export const extension = { name: "trust-fixture", tools: [] };' > "$TRUST_DIR/proj/.myos/extensions/x.mjs"
+TOUT=$(mktemp)
+(
+  sleep 4; printf '\r'          # 默认项 = 这次不加载
+  sleep 1; printf '/exit\r'; sleep 2
+) | MYOS_HOME="$TRUST_DIR/data" HOME="$TRUST_DIR/home" timeout 30 \
+    script -q /dev/null bash -c "cd '$TRUST_DIR/proj' && myos --no-memory" > "$TOUT" 2>&1
+
+tclean() { LC_ALL=C tr '\r' '\n' < "$TOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
+if tclean | grep -aq '要不要加载'; then echo '  PASS 启动询问项目信任'; else echo '  FAIL 启动询问项目信任'; fails=$((fails+1)); fi
+if tclean | grep -aq 'myos/extensions'; then echo '  PASS 询问里列出来源'; else echo '  FAIL 询问里列出来源'; fails=$((fails+1)); fi
+rm -rf "$TRUST_DIR" "$TOUT"
+
 [ "$fails" -eq 0 ] && echo "全部通过" || echo "失败 $fails 项"
 exit $((fails > 0))
