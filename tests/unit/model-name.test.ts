@@ -31,7 +31,7 @@ test('未知名字返回 undefined', () => {
 
 test('listModelNames 覆盖档位+命名+角色', () => {
   const names = listModelNames(p).map((x) => x.name);
-  for (const n of ['weak', 'strong', 'opus', 'sol', 'flash', 'judge', 'judge_calibrate']) {
+  for (const n of ['weak', 'strong', 'opus', 'judge', 'judge_calibrate']) {
     assert.ok(names.includes(n), `缺少 ${n}`);
   }
 });

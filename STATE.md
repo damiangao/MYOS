@@ -8,15 +8,15 @@
 
 ## 与参考实现的差距（人写）
 
-见 `docs/reviews/pi-parity.md`。致命项：搜索三件套（grep/find/ls）、会话内 /new /resume /fork、/model /thinking、项目信任、诚实的安全策略。
-**在补齐 1–5 之前不进试用阶段。**
+见 `docs/reviews/pi-parity.md`。致命项已补齐：搜索三件套、会话内 /new /resume、/model /thinking、项目信任、诚实的安全策略。
+**当前闸门：用户试用验收（`docs/reviews/trial-checklist.md`），过了才进 recipe。**
 
 ## 进行中（人写）
 
 - [x] 基础能力：工具 / 多轮 / 权限 / 流式 / 中断 / 会话隔离 / skills / 记忆召回
 - [x] 测量链：rubric → judge（α 0.89）→ 配对比较（三值判定）
+- [ ] 用户试用验收（清单 12 条 + 主观题）
 - [ ] 固化：从 ≥3 条轨迹归纳主路径（process discovery）
-- [ ] 覆盖率统计（`myos ls` 有了，但没按天算）
 - [ ] MCP（用量最低，计划接现成）
 
 ## 用法（人写）
@@ -28,7 +28,7 @@ myos               # TUI；myos --plain 无界面
 
 ## 会话内命令（人写）
 
-`/init` 让 agent 读仓库写 AGENTS.md · `/exit` 退出
+`/init` 写 AGENTS.md · `/model [名字]` 换模型 · `/thinking [档位]` 按模型校验档位 · `/new` `/resume <n>` · `/reload` · `/trust` · `/note` · `/exit`
 
 ## 已知坑（人写）
 

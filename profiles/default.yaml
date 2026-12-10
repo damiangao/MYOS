@@ -19,6 +19,8 @@ tiers:
     protocol: openai
     baseUrl: https://nexusacc.itssx.com/api/codex/codex
     apiKeyEnv: MYOS_NEXUS_KEY
+    contextWindow: 272000    # 超过 272K 中转按 2 倍计价（pro 档 922K 只用来防截断，不拿来省钱）
+    thinking: high           # 计划类任务不需要 max；max 单次成本更高
   local: null                          # 暂无本地端点；装了 Ollama 再填
 
 judge:
@@ -46,15 +48,8 @@ models:
     protocol: anthropic
     baseUrl: https://nexusacc.itssx.com/api/claude_code/mixed_cc_pro_max
     apiKeyEnv: MYOS_NEXUS_KEY
-  sol:
-    provider: nexus-codex
-    model: gpt-6.2-sol
-    protocol: openai
-    baseUrl: https://nexusacc.itssx.com/api/codex/codex
-    apiKeyEnv: MYOS_NEXUS_KEY
-  flash:
-    provider: deepseek
-    model: deepseek-flash
+  # sol / flash 就是 strong / weak 档本身，不再重复声明：
+  # 同一 provider 被声明两次时，后注册的会覆盖前一个的元数据（实测 contextWindow 被盖回 200000）
 
 # 为什么 judge 必须换族：judge 偏爱自己的输出。若 judge 与某档同族，
 # 「强档分高」可能只是自我偏好。这条由 src/harness/profile.ts 机械检查。

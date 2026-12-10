@@ -12,6 +12,8 @@ export interface ModelRef {
   protocol?: 'openai' | 'anthropic';
   /** 密钥所在的环境变量名。密钥本身永不进仓库 */
   apiKeyEnv?: string;
+  /** 上下文上限（超过它 pi-ai 的阶梯价会翻倍）；缺省用 relayModel 的默认值 */
+  contextWindow?: number;
   /** 新会话的默认思考档位；缺省 off。已存在的会话保留自己的设置 */
   thinking?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }

@@ -57,7 +57,7 @@ MYOS 通过 pi-durable 拿到 4 个：`read` `write` `edit` `bash`。
 | 能力 | pi | MYOS |
 |---|---|---|
 | 会话内换模型 | `/model` | ✅ `/model weak\|strong`（切档前检查密钥可用性） |
-| 会话内改思考等级 | `/thinking` | ✅ `/thinking off\|low\|medium\|high` |
+| 会话内改思考等级 | `/thinking` | ✅ `/thinking [档位]`，按当前模型支持的档位校验（deepseek: off/low/high/max） |
 | 登录/登出 provider | `/login` `/logout` | ❌ 只能改 profile + env |
 | 重载配置/技能 | `/reload` | ❌（必须重启进程） |
 | 项目信任 | `/trust` + 启动时询问 | ❌ **无条件信任** |

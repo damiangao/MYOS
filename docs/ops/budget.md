@@ -50,5 +50,13 @@ judge 成本 = case 数 × 轮次 × 版本数 × 臂数 × 单次成本
 
 ## 5. 待办
 
-- 拿到中转账单后补 sol / grok 的真实单价。
-- 把闸门做进代码（`run` 前按历史成本估算，超预算退出码 4），目前只有 spec。
+
+- 把闸门做进代码（发请求前按已用额度判断是否继续），目前只有 spec。
+
+## 6. 上下文与档位（2026-12-09）
+
+- **272K 是计价分档线，不是折扣**：pi-ai 目录里 sol 的 `cost.tiers` 为 `inputTokensAbove: 272000 → input 4 / output 15`（含缓存 0.2/5），跨过之后**整个请求**按高档算。
+- 因此 pi 与 MYOS 都把上下文上限收到 **272K**：pi 靠 `models.json` 的 `contextWindow`（压缩阈值 272K−16K），MYOS 靠 `profile.strong.contextWindow`。
+- 默认档位：`weak`（deepseek-flash）= `max`，`strong`（sol）= `high`。`off` 不是「发 off」，而是不发 reasoning 参数。
+- pi 的 `defaultThinkingLevel` 是全局设置，不支持按模型设默认；要 sol 用 high 只能会话内切，或改全局（deepseek 会跟着变）。
+- 未验证：中转是否真的按 272K 分档计费（面板价目未核对账单）；sol 若实际执行 `max`，单次成本仍高于 `high`。
