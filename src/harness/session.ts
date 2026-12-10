@@ -94,7 +94,10 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     ...o.policy,
     cwd: o.cwd,
     trustProjectSkills: !trust.hasProtected || trust.granted,
-    rules: [projectRules, o.policy?.rules ?? ''].filter(Boolean).join('\n\n'),
+    // STATE.md 是会话级静态内容：进系统提示（保缓存），不进用户消息里
+    // （早前放进用户消息，导致 resume 回放时整段 STATE 淹没真正的提问）
+    rules: [projectRules, state ? renderState(state).replace(/\n+$/, '') : '', o.policy?.rules ?? '']
+      .filter(Boolean).join('\n\n'),
   };
   const { registry, extensions, extensionNames, external, externalErrors } = await buildRegistry(policy);
 
@@ -132,6 +135,11 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       const items: any[] = page?.items ?? page?.entries ?? [];
       const out: HistoryItem[] = [];
       for (const it of [...items].reverse()) {
+        const shown = (it?.data as any)?.text;
+        if (typeof shown === 'string' && shown.trim()) {
+          out.push({ role: 'user', text: shown.trim() });
+          continue;   // 有显示文本就不再从 model 里取，避免把注入内容当提问
+        }
         for (const m of (it?.model ?? [])) {
           const role = m?.role === 'user' ? 'user' : m?.role === 'assistant' ? 'assistant' : undefined;
           if (!role) continue;
@@ -152,7 +160,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         events.push(store.append({ ...e, run_id, correlation_id }));
 
       const recall = opts.memory ? await opts.memory.recall(input) : null;
-      const prefix = (state ? renderState(state) : '') + (recall ? renderRecall(recall) : '');
+      const prefix = recall ? renderRecall(recall) : '';
       const { model = o.model, thinkingLevel } = await conv.agent(BACKGROUND_CONTEXT);
 
       emit({
@@ -197,7 +205,12 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       let status: AskResult['status'] = 'ok';
       let answer = '';
       try {
-        const sub = await conv.submit({ type: 'input', content: prefix + input }, BACKGROUND_CONTEXT);
+        // entry.data 是「转写里显示的东西」：只放用户原话，模型消息仍带召回前缀
+        const sub = await conv.submit({
+          type: 'input',
+          content: prefix + input,
+          entry: { kind: 'myos.user', data: { text: input } },
+        } as any, BACKGROUND_CONTEXT);
         const settled = (await sub.wait(BACKGROUND_CONTEXT)) as any;
         if (aborted) {
           status = 'aborted';
