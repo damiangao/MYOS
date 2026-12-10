@@ -26,9 +26,20 @@ test('不存在的文件跳过并说明原因', () => {
 
 test('二进制按扩展名跳过', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'men3-'));
-  writeFileSync(join(cwd, 'x.png'), 'not really png');
-  const r = expandMentions('@x.png', cwd);
+  writeFileSync(join(cwd, 'x.pdf'), '%PDF-1.4');
+  const r = expandMentions('@x.pdf', cwd);
   assert.equal(r.skipped[0]?.reason, '二进制');
+});
+
+test('图片走 image content，不塞进文本', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'men5-'));
+  writeFileSync(join(cwd, 'shot.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const r = expandMentions('这张图是什么 @shot.png', cwd);
+  assert.equal(r.images.length, 1);
+  assert.equal(r.images[0]!.mimeType, 'image/png');
+  assert.ok(r.images[0]!.data.length > 0);
+  assert.deepEqual(r.files, []);
+  assert.ok(!r.text.includes('base64'), '图片内容不该出现在文本里');
 });
 
 test('超过总字节上限时标 truncated', () => {

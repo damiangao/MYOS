@@ -49,6 +49,8 @@ export interface AskOptions {
   timeoutMs?: number;
   /** 本轮通过 `@path` 带进来的文件（记进事件，轨迹要能看出当时读了什么） */
   files?: string[];
+  /** 本轮带的图片（走 image content，不进文本） */
+  images?: { path: string; mimeType: string; data: string }[];
   /** 只有第一次提问该带记忆（spec/memory.md §1） */
   memory?: MemoryProvider;
 }
@@ -227,7 +229,12 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       });
       emit({
         type: 'judgment.recorded',
-        payload: { kind: 'task_input', text: input.slice(0, 2000), ...(opts.files?.length ? { files: opts.files } : {}) },
+        payload: {
+          kind: 'task_input',
+          text: input.slice(0, 2000),
+          ...(opts.files?.length ? { files: opts.files } : {}),
+          ...(opts.images?.length ? { images: opts.images.map((i) => ({ path: i.path, mimeType: i.mimeType })) } : {}),
+        },
       });
       emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
 
@@ -264,9 +271,16 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       let answer = '';
       try {
         // entry.data 是「转写里显示的东西」：只放用户原话，模型消息仍带召回前缀
+        // 有图片时 content 必须是内容块数组（pi-ai 的 UserMessage.content 支持 string | 块数组）
+        const content = opts.images?.length
+          ? [
+              ...(prefix + input ? [{ type: 'text' as const, text: prefix + input }] : []),
+              ...opts.images.map((im) => ({ type: 'image' as const, data: im.data, mimeType: im.mimeType })),
+            ]
+          : prefix + input;
         const sub = await conv.submit({
           type: 'input',
-          content: prefix + input,
+          content,
           entry: { kind: 'myos.user', data: { text: input } },
         } as any, BACKGROUND_CONTEXT);
         const settled = (await sub.wait(BACKGROUND_CONTEXT)) as any;

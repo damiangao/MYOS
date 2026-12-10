@@ -318,6 +318,18 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   };
 
   tui.addInputListener((data: string) => {
+    // Ctrl+V：贴图（pi 的 app.clipboard.pasteImage）。剪贴板没有图就当普通按键放过去
+    if (matchesKey(data, 'ctrl+v')) {
+      void (async () => {
+        const { getNativeClipboard } = await import('@earendil-works/pi-tui');
+        const img = await getNativeClipboard()?.getImage?.().catch(() => undefined);
+        if (!img || !img.length) return;
+        opt.onImage?.(new Uint8Array(img));
+        out.addChild(new Text(dim(`[图片] 已贴入 ${Math.round(img.length / 1024)} KB，随下一条消息发出`), 1, 0));
+        tui.requestRender();
+      })();
+      return { consume: true };
+    }
     if (!matchesKey(data, 'ctrl+c')) return;
     if (ctl) {
       ctl.abort();

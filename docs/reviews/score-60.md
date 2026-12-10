@@ -39,7 +39,7 @@
 | 项 | pi 的行为 | MYOS 现状 |
 |---|---|---|
 | `@file` 引用文件 | 命令行参数 + 输入框内 @ 补全 | ✅ 输入 `@` 有文件补全（走 `fd`），提交时带内容进消息并记 `task_input.files` |
-| 图片粘贴（ctrl+v） | 多模态输入 | ❌ |
+| 图片粘贴（ctrl+v） | 多模态输入 | ✅ 剪贴板读图（pi-tui `NativeClipboard.getImage`）+ `@x.png` 直接带图；`read` 工具本身也能读图（pi-durable 原生） |
 | 多行输入 | shift+enter / ctrl+j | ✅（Editor 自带，但提示里没写） |
 | 粘贴大段文本 | 括号粘贴、paste marker | 未验证 |
 | 命令 + 文件双补全 | `CombinedAutocompleteProvider` | ✅ 直接用 pi-tui 的实现（需 `fd`） |

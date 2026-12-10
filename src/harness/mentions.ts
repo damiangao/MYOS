@@ -15,7 +15,8 @@ export const MENTION_LIMITS = {
   maxFileChars: 24_000,
 };
 
-const BINARY = /\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tar|mp4|mov|mp3|woff2?|ttf|so|dylib|node|sqlite|db)$/i;
+const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
+const BINARY = /\.(ico|pdf|zip|gz|tar|mp4|mov|mp3|woff2?|ttf|so|dylib|node|sqlite|db)$/i;
 
 export interface MentionResult {
   /** 展开后的文本（原文 + 每个文件的内容块） */
@@ -24,6 +25,8 @@ export interface MentionResult {
   files: string[];
   /** 被跳过的（太大/二进制/不存在），供事件记录与界面提示 */
   skipped: { path: string; reason: string }[];
+  /** 图片按 image content 发（不进文本） */
+  images: { path: string; mimeType: string; data: string }[];
   truncated: boolean;
 }
 
@@ -32,9 +35,10 @@ const TOKEN = /@(?:"([^"\n]+)"|([^\s@]+))/g;
 
 export function expandMentions(text: string, cwd: string, limits = MENTION_LIMITS): MentionResult {
   const matches = [...text.matchAll(TOKEN)];
-  if (!matches.length) return { text, files: [], skipped: [], truncated: false };
+  if (!matches.length) return { text, files: [], images: [], skipped: [], truncated: false };
 
   const files: string[] = [];
+  const images: { path: string; mimeType: string; data: string }[] = [];
   const skipped: { path: string; reason: string }[] = [];
   const blocks: string[] = [];
   let total = 0;
@@ -46,6 +50,15 @@ export function expandMentions(text: string, cwd: string, limits = MENTION_LIMIT
     if (!raw) continue;
     const abs = isAbsolute(raw) ? raw : resolve(cwd, raw);
     if (!existsSync(abs) || !statSync(abs).isFile()) { skipped.push({ path: raw, reason: '不存在或不是文件' }); continue; }
+    if (IMAGE.test(abs)) {
+      const size = statSync(abs).size;
+      if (size > 8 * 1024 * 1024) { skipped.push({ path: raw, reason: `图片太大（${size} 字节）` }); continue; }
+      const mime = abs.toLowerCase().endsWith('.png') ? 'image/png'
+        : abs.toLowerCase().endsWith('.gif') ? 'image/gif'
+        : abs.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+      images.push({ path: raw, mimeType: mime, data: readFileSync(abs).toString('base64') });
+      continue;   // 图片不进文本块
+    }
     if (BINARY.test(abs)) { skipped.push({ path: raw, reason: '二进制' }); continue; }
     const size = statSync(abs).size;
     if (size > limits.maxFileChars * 4) { skipped.push({ path: raw, reason: `太大（${size} 字节）` }); continue; }
@@ -59,6 +72,6 @@ export function expandMentions(text: string, cwd: string, limits = MENTION_LIMIT
     blocks.push(`<file path="${raw}">\n${clipped}\n</file>`);
   }
 
-  if (!blocks.length) return { text, files: [], skipped, truncated };
-  return { text: `${blocks.join('\n\n')}\n\n${text}`, files, skipped, truncated };
+  if (!blocks.length) return { text, files: [], images, skipped, truncated };
+  return { text: `${blocks.join('\n\n')}\n\n${text}`, files, images, skipped, truncated };
 }

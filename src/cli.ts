@@ -537,6 +537,7 @@ export async function main(argv: string[]): Promise<number> {
       },
     };
 
+    let pastedImages: { path: string; mimeType: string; data: string }[] = [];
     const askFn = async (
       text: string,
       onProgress: (d: string) => void,
@@ -549,8 +550,14 @@ export async function main(argv: string[]): Promise<number> {
       if (mention.skipped.length) {
         process.stderr.write(`[提及] 跳过：${mention.skipped.map((s) => `${s.path}（${s.reason}）`).join('、')}\n`);
       }
+      if (mention.images.length) {
+        onProgress(`\n[图片] 已带上 ${mention.images.length} 张：${mention.images.map((i) => i.path).join('、')}\n`);
+      }
+      const images = [...mention.images, ...pastedImages];
+      pastedImages = [];   // 只跟一条消息走
       const r = await session.ask(mention.text, {
         files: mention.files,
+        images,
         signal,
         onProgress: (p) => {
           if (p.kind === 'text') onProgress(p.text);
@@ -618,6 +625,15 @@ export async function main(argv: string[]): Promise<number> {
         sessionId: session.id,
         loadHistory: () => session.history(12),
         onSessionSwitched: (fn: () => void) => { onSessionSwitched = fn; },
+        onImage: (bytes: Uint8Array) => {
+          // 剪贴板给的是原始字节，按 PNG 魔数判断类型（mac 剪贴板常见就是 PNG）
+          const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
+          pastedImages.push({
+            path: '<clipboard>',
+            mimeType: isPng ? 'image/png' : 'image/jpeg',
+            data: Buffer.from(bytes).toString('base64'),
+          });
+        },
         listModels: async () =>
           profileMod.listModelNames(profile)
             .filter((x) => x.kind !== 'role')   // judge 不是聊天模型
