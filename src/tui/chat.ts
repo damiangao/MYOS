@@ -78,7 +78,15 @@ export function startChatTui(opt: ChatTuiOptions): void {
 
   editor.onSubmit = async (raw: string) => {
     const text = String(raw ?? '').trim();
-    if (!text || busy) return;
+    if (!text) return;
+    // Editor 在调用 onSubmit 之前就把自己清空了：忙时必须把内容放回去，
+    // 否则用户敲的东西直接消失（实测 /reload 期间提交 /thinking off 就丢过一次）
+    if (busy) {
+      editor.setText?.(text);
+      out.addChild(new Text(dim('（还在忙上一条：内容已放回输入框，稍后回车再发）')));
+      tui.requestRender();
+      return;
+    }
     busy = true;
     try {
       const show = (message?: string) => out.addChild(new Text(dim(message ?? '不支持')));

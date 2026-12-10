@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # TUI 冒烟：真实终端不好自动化，这里用 script(1) 开一个 pty，喂几步输入，检查输出。
-# 为什么需要它：TUI「能启动」和「能用」差得远——之前只验到前者，
-# 结果一发消息就因 Loader 构造参数错误崩掉，回答也不显示。
+#
+# 为什么需要它：TUI「能启动」和「能用」差得远。之前只验到启动，
+# 结果一发消息就因为 Loader 构造参数写错崩掉，回答也不显示。
 #
 # 用法：bash scripts/tui-smoke.sh [工作目录]
 set -uo pipefail
@@ -33,5 +34,29 @@ check '不知道' '/new 之后不记得旧会话'
 if clean | grep -aq 'TypeError\|not a function'; then echo "  FAIL 无运行时异常"; fails=$((fails+1)); else echo "  PASS 无运行时异常"; fi
 
 rm -f "$OUT"
+
+# 忙时提交不能吞掉用户输入（2026-12-09 实测：/reload 期间提交 /thinking off，输入直接消失）
+BUSY_DIR=$(mktemp -d)
+mkdir -p "$BUSY_DIR/.myos/extensions"
+cat > "$BUSY_DIR/.myos/extensions/slow.mjs" <<'EXT'
+import { writeFileSync } from 'node:fs';
+writeFileSync('loading', '');
+await new Promise((resolve) => setTimeout(resolve, 900));
+export const extension = { name: 'slow-fixture', tools: [] };
+EXT
+BOUT=$(mktemp)
+(
+  sleep 4; printf '/reload\r'
+  while [ ! -f "$BUSY_DIR/loading" ]; do sleep 0.1; done
+  printf '/thinking off\r'; sleep 0.2
+  printf '\r'; sleep 3
+  printf '/exit\r'; sleep 2
+) | timeout 60 script -q /dev/null bash -c "cd '$BUSY_DIR' && myos --approve --no-memory" > "$BOUT" 2>&1
+
+bclean() { LC_ALL=C tr '\r' '\n' < "$BOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
+if bclean | grep -aq '还在忙上一条'; then echo '  PASS 忙时提交保留输入'; else echo '  FAIL 忙时提交保留输入'; fails=$((fails+1)); fi
+if bclean | grep -aq '思考档位已设为 off'; then echo '  PASS 忙后回车能执行'; else echo '  FAIL 忙后回车能执行'; fails=$((fails+1)); fi
+rm -rf "$BUSY_DIR" "$BOUT"
+
 [ "$fails" -eq 0 ] && echo "全部通过" || echo "失败 $fails 项"
 exit $((fails > 0))

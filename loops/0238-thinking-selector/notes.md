@@ -10,7 +10,7 @@
 
 ### 待修
 
-1. **P1 · `/reload` 期间提交的输入会消失。** 把扩展加载延迟约 700 ms，在伪终端执行 `/reload`，期间输入 `/thinking off` 并按回车。编辑器清空了输入，重载后档位仍是 `max`。重发同一命令成功。应在编辑器提交前拦截忙时的回车，让用户保留输入并在操作结束后发送。 [TUI 提交处理](../../src/tui/chat.ts#L79)
+1. ~~**P1 · `/reload` 期间提交的输入会消失。**~~ 已修（2026-12-09）：忙时不吞输入，把内容放回编辑器并提示；`scripts/tui-smoke.sh` 加了 pty 断言。原描述： 把扩展加载延迟约 700 ms，在伪终端执行 `/reload`，期间输入 `/thinking off` 并按回车。编辑器清空了输入，重载后档位仍是 `max`。重发同一命令成功。应在编辑器提交前拦截忙时的回车，让用户保留输入并在操作结束后发送。 [TUI 提交处理](../../src/tui/chat.ts#L79)
 2. **P2 · MYOS 错用通用档位描述 Sol 和 Opus。** 分别切到这两个模型后，`/thinking` 只列 `off / minimal / low / medium / high`，且拒绝 `max`。本机 pi-ai 目录中同 ID 模型都列出 `xhigh`、`max`。本次捕获中，Sol 使用旧 `codex` 地址和 Chat Completions，Opus 的 `high` 使用固定预算式 thinking。应按 MYOS 实际使用的中转和协议核对模型元数据，再验证请求体。 [中转模型装配](../../src/harness/models.ts#L42) · [默认模型配置](../../profiles/default.yaml#L16)
 3. **P2 · recipe 忽略 profile 的默认档位。** 同一默认 profile 下，用 `myos run` 执行一个 `agent.session@1` 的 weak 节点，捕获到 DeepSeek 的 `thinking.type: "disabled"`。这个调用点遗漏了 `ref.thinking`。评测脚本也有同样的差异，应先明确评测是否固定档位，再决定其配置来源。 [Recipe 节点](../../src/runtime/agent-impl.ts#L29) · [评测入口](../../scripts/validate.ts#L39)
 
