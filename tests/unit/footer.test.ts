@@ -35,3 +35,13 @@ test('宽度不够时截断而不是折行', () => {
   const [, stats] = renderFooter({ pwd: '~/very/long/path/that/keeps/going', usage, model: '(deepseek) deepseek-flash • max', width: 40, dim });
   assert.ok(visibleWidth(stats) <= 40, `超宽了：${visibleWidth(stats)}`);
 });
+
+// 自定义 Component 必须实现 invalidate：终端 resize 时 TuiMainScreen 会对根组件调用它
+test('Footer 实现完整的 Component 接口（render + invalidate）', async () => {
+  const { Footer } = await import('../../src/tui/footer.ts');
+  const f = new Footer((s) => s);
+  assert.equal(typeof f.render, 'function');
+  assert.equal(typeof f.invalidate, 'function', '缺 invalidate 会在终端 resize 时崩溃');
+  f.invalidate();
+  assert.deepEqual(f.render(80), [], '还没数据时渲染空');
+});

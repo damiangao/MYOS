@@ -11,7 +11,7 @@ import { handleSlash, HELP } from './commands.ts';
 import { SlashAutocomplete, toolLine } from './interaction.ts';
 import { Footer } from './footer.ts';
 import { addNote } from '../harness/feedback.ts';
-import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
+import { editorTheme, markdownTheme, piThemes, dim, cyan, yellow, red } from './theme.ts';
 
 export interface ChatTuiOptions {
   /** 状态行显示用：当前目录（可省略） */
@@ -64,7 +64,11 @@ export interface ChatTuiOptions {
   onExit?: () => void | Promise<void>;
 }
 
-export function startChatTui(opt: ChatTuiOptions): void {
+export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
+  // 主题优先用 pi 的（路 B）：颜色与代码块样式和他们一致，不自己调
+  const themes = await piThemes();
+  const mdTheme = themes?.markdown ?? markdownTheme;
+  const listTheme = themes?.selectList ?? { selectedPrefix: cyan, selectedText: (s: string) => s, description: dim, scrollInfo: dim, noMatch: dim };
   const tui = new TuiMainScreen(new ProcessTerminal());
   const out = new Container();
   const editor = new Editor(tui, editorTheme as any, { paddingX: 1 });
@@ -106,7 +110,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
       const list = new SelectList(
         sessions.map((s) => ({ value: s.id, label: s.id, description: s.label })),
         Math.min(sessions.length, 8),
-        { selectedPrefix: cyan, selectedText: (x) => x, description: dim, scrollInfo: dim, noMatch: dim },
+        listTheme,
       );
       out.addChild(new Text(dim('切到哪个会话？（Esc 取消）'), 1, 0));
       out.addChild(list);
@@ -136,7 +140,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
 
   const runAsk = async (text: string) => {
     out.addChild(new Text(dim('你 ▸ ') + text.slice(0, 200)));
-    const live = new Markdown('', 1, 0, markdownTheme);
+    const live = new Markdown('', 1, 0, mdTheme);
     out.addChild(live);
     const loader = new Loader(tui, dim, dim, '思考中…');
     out.addChild(loader);
@@ -261,8 +265,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
       ],
       3,
       {
-        selectedPrefix: cyan, selectedText: (s) => s, description: dim,
-        scrollInfo: dim, noMatch: dim,
+        ...listTheme,
       },
     );
     out.addChild(new Text(yellow('这个目录里有会影响 agent 的东西：'), 1, 0));

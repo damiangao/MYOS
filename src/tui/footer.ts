@@ -104,6 +104,14 @@ export class Footer implements Component {
     this.usage = data.usage;
   }
 
+  /**
+   * `invalidate()` 是 `Component` 的必需方法：终端一发窗口尺寸响应，TuiMainScreen 就会对所有
+   * 根组件调用它。少实现一个，终端一 resize 就 TypeError: root.invalidate is not a function。
+   */
+  invalidate(): void {
+    /* 没有缓存，无需失效 */
+  }
+
   render(width: number): string[] {
     if (!this.pwd && !this.model) return [];
     return renderFooter({ pwd: this.pwd, usage: this.usage, model: this.model, width, dim: this.dim });

@@ -69,3 +69,25 @@ test('配置从环境变量解析，缺端点则禁用', () => {
   assert.equal(c.headers.k2, 'v2');
   assert.equal(c.sendContent, false);
 });
+
+// 400 必须带上后端给的原因，否则"没连上"永远查不出来
+test('导出失败时把响应体带进错误里', async () => {
+  const { exportTraces } = await import('../../src/telemetry/otlp.ts');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('{"code":3,"message":"MissingAuthField"}', { status: 400 })) as any;
+  try {
+    const r = await exportTraces([], { endpoint: 'https://x/v1/traces', headers: { a: 'b' }, serviceName: 'myos' });
+    assert.equal(r.ok, false);
+    assert.match(r.error ?? '', /400/);
+    assert.match(r.error ?? '', /MissingAuthField/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('配置自检能指出空 header（就是 MissingAuthField 的原因）', async () => {
+  const { configProblem } = await import('../../src/telemetry/otlp.ts');
+  assert.match(configProblem({ endpoint: 'https://x/v1/traces', headers: { 'x-tls-otel-apikey': '' }, serviceName: 'myos' }) ?? '', /x-tls-otel-apikey/);
+  assert.equal(configProblem({ endpoint: 'https://x/v1/traces', headers: { 'x-tls-otel-apikey': 'k' }, serviceName: 'myos' }), undefined);
+  assert.match(configProblem({ endpoint: 'https://x/v1/spans', headers: {}, serviceName: 'myos' }) ?? '', /v1\/traces/);
+});

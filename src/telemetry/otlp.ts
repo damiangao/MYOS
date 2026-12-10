@@ -22,6 +22,15 @@ export interface OtlpConfig {
   timeoutMs?: number;
 }
 
+/** 自检：配置看起来能用时返回 undefined，否则返回一句人话（`myos doctor` / 启动时用） */
+export function configProblem(cfg: OtlpConfig): string | undefined {
+  if (!cfg.endpoint.endsWith('/v1/traces')) return '端点必须以 /v1/traces 结尾';
+  const empty = Object.entries(cfg.headers).filter(([, v]) => !v).map(([k]) => k);
+  if (empty.length) return `这些 header 的值为空：${empty.join(', ')}（后端会回 400 MissingAuthField）`;
+  if (!Object.keys(cfg.headers).length) return '没有任何 OTLP header';
+  return undefined;
+}
+
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): OtlpConfig | undefined {
   const endpoint = env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
   const rawHeaders = env.OTEL_EXPORTER_OTLP_TRACES_HEADERS;
@@ -135,7 +144,11 @@ export async function exportTraces(events: Event[], cfg: OtlpConfig): Promise<{ 
       signal: ctl.signal,
     });
     clearTimeout(timer);
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) {
+      // 后端会在 body 里说明原因（例如 MissingAuthField）。只回 "HTTP 400" 等于把线索丢了。
+      const detail = await res.text().catch(() => '');
+      return { ok: false, error: `HTTP ${res.status}${detail ? ` ${detail.slice(0, 200)}` : ''}` };
+    }
     return { ok: true };
   } catch (e) {
     return { ok: false, error: (e as Error).message.slice(0, 200) };

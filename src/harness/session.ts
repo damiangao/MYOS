@@ -146,6 +146,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   /** 最近一次响应的 usage：用来算上下文占用 */
   let lastUsage: any;
   let cumulativeCost = 0;
+  let otelWarned = false;
 
   return {
     id,
@@ -317,9 +318,12 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       if (otlp) {
         // 不 await：端点慢时会白等一个超时（默认 3s/轮）。close 时再等它收尾。
         pendingExport = exportTraces(events, otlp).catch((e) => ({ ok: false, error: String(e) })) as Promise<any>;
-        void pendingExport.then((r) => {
-          if (r && r.ok === false && process.env.MYOS_OTEL_VERBOSE === '1') {
-            process.stderr.write(`[otel] 导出失败：${r.error}\n`);
+        void pendingExport.then((r: any) => {
+          // 之前只在 MYOS_OTEL_VERBOSE=1 时才说，结果「没连上」可以一直没人知道。
+          // 现在每个会话最多提示一次，且带上后端给的原因。
+          if (r && r.ok === false && !otelWarned) {
+            otelWarned = true;
+            process.stderr.write(`[otel] 导出失败：${r.error}（后端可能没收到，用 MYOS_OTEL_VERBOSE=1 看更多）\n`);
           }
         });
       }
