@@ -86,6 +86,10 @@ export interface HarnessSession {
   history(limit?: number): Promise<HistoryItem[]>;
   /** 累计用量与上下文占用（底部状态行） */
   stats(): Promise<SessionStats>;
+  /** 手动压缩（durable 的 compact；摘要异步落地） */
+  compact(instructions?: string): Promise<void>;
+  /** 最后一条回答的正文（/copy 用） */
+  lastAnswer(): Promise<string | undefined>;
   configure(change: Pick<AgentChange, 'model' | 'thinkingLevel'>): Promise<void>;
   close(): Promise<void>;
 }
@@ -329,6 +333,23 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       }
 
       return { run_id, status, answer, events, usage };
+    },
+
+    async compact(instructions?: string) {
+      await conv.compact(instructions, BACKGROUND_CONTEXT);
+    },
+
+    async lastAnswer() {
+      const page: any = await conv.entries({ order: 'descending' } as any, 20, undefined, BACKGROUND_CONTEXT);
+      const items: any[] = page?.items ?? page?.entries ?? [];
+      for (const it of items) {
+        for (const m of (it?.model ?? [])) {
+          if (m?.role !== 'assistant') continue;
+          const text = textOf(m.content).trim();
+          if (text) return text;
+        }
+      }
+      return undefined;
     },
 
     async stats(): Promise<SessionStats> {

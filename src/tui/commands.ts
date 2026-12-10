@@ -39,6 +39,11 @@ export const HELP = `命令：
   /thinking [lvl]  查看当前档位或设置模型支持的思考等级
   /reload          重新加载扩展与 skills（写完新工具后用）
   /trust           记住这个目录的项目信任（下次不再跳过项目级 skills）
+  /name [名字]     给会话起名 / 查看当前名字
+  /session         会话信息与统计（模型、上下文、累计用量）
+  /compact [指令]  手动压缩上下文
+  /copy            复制最后一条回答
+  /export [目录]   把会话导出成 Markdown
   /note <一句话>   记下判断（「这不对」）——绑定到最近一次运行，原文不改
   /init            让 agent 读仓库并写 AGENTS.md（不覆盖已有内容）
   /state           看 STATE.md 的机器段（最近运行）
@@ -60,6 +65,11 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
       await c.resume(rest[0]); return true;
     case 'model': await c.model(rest[0]); return true;
     case 'thinking': await c.thinking(rest[0]); return true;
+    case 'name': await c.name(rest.join(' ').trim() || undefined); return true;
+    case 'session': await c.session(); return true;
+    case 'compact': await c.compact(rest.join(' ').trim() || undefined); return true;
+    case 'copy': await c.copy(); return true;
+    case 'export': await c.export(rest[0]); return true;
     case 'init': await c.ask(INIT_PROMPT); return true;
     case 'state': c.state(); return true;
     case 'exit':

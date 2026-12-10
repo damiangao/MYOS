@@ -43,3 +43,15 @@ test('没有事件的老会话仍然列出（用文件 mtime，只缺预览）',
   assert.deepEqual(rows.map((r) => r.id), ['legacy']);
   assert.equal(rows[0]!.firstText, undefined);
 });
+
+test('会话名进 meta 文件，不进事件流', async () => {
+  const { setSessionName, getSessionName, sessionSummaries } = await import('../../src/harness/home.ts');
+  const h = home();
+  writeFileSync(join(h, 'harness', 'session-named001.sqlite'), '');
+  assert.equal(getSessionName(h, 'named001'), undefined);
+  setSessionName(h, 'named001', '分页需求');
+  assert.equal(getSessionName(h, 'named001'), '分页需求');
+  assert.equal(sessionSummaries(h)[0]!.name, '分页需求');
+  setSessionName(h, 'named001', undefined);
+  assert.equal(getSessionName(h, 'named001'), undefined);
+});

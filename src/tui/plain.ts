@@ -50,6 +50,11 @@ export async function startPlain(o: PlainOptions): Promise<void> {
         trust: async () => { process.stdout.write(((await o.ctx?.trust()) ?? '不支持') + '\n'); },
         model: async (name) => { process.stdout.write(((await o.ctx?.model(name)) ?? '不支持') + '\n'); },
         thinking: async (level) => { process.stdout.write(((await o.ctx?.thinking(level)) ?? '不支持') + '\n'); },
+        name: async (n) => { process.stdout.write(((await o.ctx?.name(n)) ?? '不支持') + '\n'); },
+        session: async () => { process.stdout.write(((await o.ctx?.session()) ?? '不支持') + '\n'); },
+        compact: async (i) => { process.stdout.write(((await o.ctx?.compact(i)) ?? '不支持') + '\n'); },
+        copy: async () => { process.stdout.write(((await o.ctx?.copy()) ?? '不支持') + '\n'); },
+        export: async (d) => { process.stdout.write(((await o.ctx?.export(d)) ?? '不支持') + '\n'); },
         note: (text) => {
           if (!text) { process.stdout.write('用法：/note 这里少了分页\n'); return; }
           const r = addNote({ home: o.home, text });

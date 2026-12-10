@@ -71,8 +71,25 @@ export function listSessionInfo(home: string): { id: string; mtimeMs: number }[]
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
+/** 会话名（配置项：不进事件流）。返回新名字或 undefined */
+export function setSessionName(home: string, id: string, name: string | undefined): void {
+  const f = join(home, 'harness', `session-${id}.meta.json`);
+  const cur = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  const next = { ...cur, ...(name ? { name } : {}) };
+  if (!name) delete next.name;
+  writeFileSync(f, JSON.stringify(next, null, 2));
+}
+
+export function getSessionName(home: string, id: string): string | undefined {
+  const f = join(home, 'harness', `session-${id}.meta.json`);
+  if (!existsSync(f)) return undefined;
+  try { return JSON.parse(readFileSync(f, 'utf8')).name; } catch { return undefined; }
+}
+
 export interface SessionSummary {
   id: string;
+  /** 用户起的名字（/name） */
+  name?: string;
   /** 这个会话的第一句话（事件流里的 task_input） */
   firstText?: string;
   /** 最后一次活动时间 */
@@ -89,7 +106,7 @@ export function sessionSummaries(home: string): SessionSummary[] {
   const dir = join(home, 'events');
   const byId = new Map<string, SessionSummary>();
   for (const s of listSessionInfo(home)) {
-    byId.set(s.id, { id: s.id, lastUsedAt: s.mtimeMs, runs: 0 });
+    byId.set(s.id, { id: s.id, name: getSessionName(home, s.id), lastUsedAt: s.mtimeMs, runs: 0 });
   }
   if (existsSync(dir)) {
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {

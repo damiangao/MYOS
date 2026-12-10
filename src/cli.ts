@@ -371,6 +371,7 @@ export async function main(argv: string[]): Promise<number> {
       return `思考档位已设为 ${level}`;
     };
 
+    let refreshSessionFooter = async () => {};
     const sessionCtx = {
       newSession: async () => {
         const id = homeMod.bumpSession(projHome);
@@ -396,6 +397,49 @@ export async function main(argv: string[]): Promise<number> {
         return `已记住：${trust.saveDir ?? cwd} 已受信任（下次启动生效）`;
       },
       thinking: showThinking,
+      name: async (want?: string) => {
+        if (!want) {
+          const cur = homeMod.getSessionName(projHome, session.id);
+          return cur ? `会话名：${cur}` : '这个会话还没有名字（/name <名字> 设置）';
+        }
+        homeMod.setSessionName(projHome, session.id, want);
+        await refreshSessionFooter();
+        return `已命名为 ${want}`;
+      },
+      session: async () => {
+        const { model, thinkingLevel } = await session.settings();
+        const s = await session.stats();
+        const pct = s.contextWindow ? `${Math.round((s.contextTokens / s.contextWindow) * 100)}%` : '?';
+        return [
+          `会话 ${session.id}${homeMod.getSessionName(projHome, session.id) ? `（${homeMod.getSessionName(projHome, session.id)}）` : ''}`,
+          `模型 ${model ? `${model.provider}/${model.modelId}` : '?'} · 档位 ${thinkingLevel}`,
+          `上下文 ${pct}（${s.contextTokens}/${s.contextWindow}）`,
+          `累计 ↑${s.input} ↓${s.output} R${s.cacheRead} W${s.cacheWrite} · $${s.cost.toFixed(4)}`,
+        ].join('\n');
+      },
+      compact: async (instructions?: string) => {
+        await session.compact(instructions);
+        return '已开始压缩（摘要生成后在下一轮生效）';
+      },
+      copy: async () => {
+        const text = await session.lastAnswer();
+        if (!text) return '还没有可复制的回答';
+        const clip = (await import('@earendil-works/pi-tui')).getNativeClipboard?.();
+        if (!clip) return '这个终端拿不到剪贴板';
+        await clip.writeText?.(text);
+        return `已复制最后一条回答（${text.length} 字）`;
+      },
+      export: async (path?: string) => {
+        const { mkdirSync, writeFileSync } = await import('node:fs');
+        const dir = path ?? `${projHome}/exports`;
+        mkdirSync(dir, { recursive: true });
+        const target = `${dir}/${session.id}.md`;
+        const items = await session.history(200);
+        const body = items.map((m) => (m.role === 'user' ? `## 你\n\n${m.text}` : `${m.text}`)).join('\n\n');
+        const s = await session.stats();
+        writeFileSync(target, `# 会话 ${session.id}\n\n上下文 ${s.contextTokens} tok · 累计 $${s.cost.toFixed(4)}\n\n${body}\n`);
+        return `已导出 ${target}`;
+      },
       model: async (name?: string) => {
         if (!name) {
           const rows = profileMod.listModelNames(profile).map((x) => `  ${x.name.padEnd(16)} ${x.ref.provider}/${x.ref.model}  (${x.kind})`);

@@ -243,6 +243,11 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         trust: async () => show(await opt.ctx?.trust()),
         model: async (name) => show(await opt.ctx?.model(name)),
         thinking: async (level) => show(await opt.ctx?.thinking(level)),
+        name: async (n) => show(await opt.ctx?.name(n)),
+        session: async () => show(await opt.ctx?.session()),
+        compact: async (i) => show(await opt.ctx?.compact(i)),
+        copy: async () => show(await opt.ctx?.copy()),
+        export: async (d) => show(await opt.ctx?.export(d)),
         note: (text) => {
           if (!text) { show('用法：/note 这里少了分页'); return; }
           const r = addNote({ home: opt.home, text });
