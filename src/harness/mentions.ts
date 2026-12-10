@@ -33,7 +33,12 @@ export interface MentionResult {
 /** 形如 `@src/cli.ts`、`@"路径 带空格"` 的 token */
 const TOKEN = /@(?:"([^"\n]+)"|([^\s@]+))/g;
 
-export function expandMentions(text: string, cwd: string, limits = MENTION_LIMITS): MentionResult {
+export async function expandMentions(
+  text: string,
+  cwd: string,
+  limits = MENTION_LIMITS,
+  prepare?: (bytes: Uint8Array, mimeType: string) => Promise<{ data: string; mimeType: string } | undefined>,
+): Promise<MentionResult> {
   const matches = [...text.matchAll(TOKEN)];
   if (!matches.length) return { text, files: [], images: [], skipped: [], truncated: false };
 
@@ -56,7 +61,11 @@ export function expandMentions(text: string, cwd: string, limits = MENTION_LIMIT
       const mime = abs.toLowerCase().endsWith('.png') ? 'image/png'
         : abs.toLowerCase().endsWith('.gif') ? 'image/gif'
         : abs.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg';
-      images.push({ path: raw, mimeType: mime, data: readFileSync(abs).toString('base64') });
+      const bytes = readFileSync(abs);
+      // 有 processor 就按模型限制缩放；没有就原样发（durable 的行为）
+      const prepared = prepare ? await prepare(bytes, mime) : undefined;
+      if (prepare && !prepared) { skipped.push({ path: raw, reason: '图片无法解码或超出限制' }); continue; }
+      images.push({ path: raw, mimeType: prepared?.mimeType ?? mime, data: prepared?.data ?? bytes.toString('base64') });
       continue;   // 图片不进文本块
     }
     if (BINARY.test(abs)) { skipped.push({ path: raw, reason: '二进制' }); continue; }

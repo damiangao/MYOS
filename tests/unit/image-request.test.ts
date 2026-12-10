@@ -11,7 +11,7 @@ import { expandMentions } from '../../src/harness/mentions.ts';
 test('图片随消息发给模型', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'img-'));
   writeFileSync(join(cwd, 'a.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
-  const mention = expandMentions('看这张 @a.png', cwd);
+  const mention = await expandMentions('看这张 @a.png', cwd);
   assert.equal(mention.images.length, 1);
 
   let seen: any;

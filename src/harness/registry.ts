@@ -19,6 +19,8 @@ export interface HarnessPolicy {
   cwd?: string;
   /** 项目级 skills 是否受信任（未授权时只用用户级） */
   trustProjectSkills?: boolean;
+  /** 传 false 关闭 read 工具的图片缩放（测试或诊断用） */
+  images?: boolean;
 }
 
 /**
@@ -46,8 +48,21 @@ export function checkDeny(cmd: string, deny: RegExp[]): RegExp | undefined {
   return undefined;
 }
 
-const ALL_TOOLS = (cwd?: string) => [
-  createReadTool(), createWriteTool(), createEditTool(), createBashTool(),
+/**
+ * read 工具的图片处理：直接用 pi-durable 提供的 Photon 实现（`./images/node`），
+ * 不自己解码/缩放。没有它时，超过 provider 限制的图片会被原样发出去然后被拒。
+ * 用 worker 线程准备图片（默认），避免大图把事件循环卡住一两秒。
+ */
+let imageProcessorPromise: Promise<any> | undefined;
+async function imageProcessor(): Promise<any | undefined> {
+  imageProcessorPromise ??= import('@earendil-works/pi-durable/images/node')
+    .then((m: any) => m.createNodePhotonImages({ worker: true }))
+    .catch(() => undefined);
+  return imageProcessorPromise;
+}
+
+const ALL_TOOLS = (cwd?: string, images?: any) => [
+  createReadTool(images ? { images } : undefined), createWriteTool(), createEditTool(), createBashTool(),
   // 对照 pi 的搜索三件套（2026-12-09）：没有它们模型只能用 bash 拼 grep -r
   ...(cwd ? createSearchTools(cwd) : []),
 ];
@@ -59,7 +74,9 @@ export async function buildRegistry(policy: HarnessPolicy = {}): Promise<{
 }> {
   const registry = createRegistry();
   const allow = policy.tools?.length ? new Set(policy.tools) : null;
-  const tools = ALL_TOOLS(policy.cwd).filter((t) => !allow || allow.has(t.name));
+  // 图片处理在 harness 装配时准备一次（首次会启动 Photon 的 worker）
+  const images = policy.images === false ? undefined : await imageProcessor();
+  const tools = ALL_TOOLS(policy.cwd, images).filter((t) => !allow || allow.has(t.name));
 
   // 权限：默认只有一条硬规则——shell 里不许出现对外副作用的命令（effects.md §5）
   const deny = (policy.denyShell ?? DEFAULT_DENY_SHELL).map((p) => new RegExp(p));

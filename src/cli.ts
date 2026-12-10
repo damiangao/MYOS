@@ -546,7 +546,18 @@ export async function main(argv: string[]): Promise<number> {
     ) => {
       // `@path` 提及：把文件内容带进第一条消息（照 pi 的语义），并记进事件
       const { expandMentions } = await import('./harness/mentions.ts');
-      const mention = expandMentions(text, cwd);
+      // 与 read 工具同一份 Photon processor：按当前模型的限制缩放
+      const mention = await expandMentions(text, cwd, undefined, async (bytes, mimeType) => {
+        const { imageLimits } = await import('@earendil-works/pi-durable/tools');
+        const { createNodePhotonImages } = await import('@earendil-works/pi-durable/images/node');
+        const { model } = await session.settings();
+        const active = model ? models.getModel(model.provider, model.modelId) : undefined;
+        const store = globalThis as any;
+        store.__myosImages ??= createNodePhotonImages({ worker: true });
+        const processor = await store.__myosImages;
+        const out = await processor.prepare(bytes, mimeType, imageLimits(active));
+        return out ? { data: out.data, mimeType: out.mimeType } : undefined;
+      });
       if (mention.skipped.length) {
         process.stderr.write(`[提及] 跳过：${mention.skipped.map((s) => `${s.path}（${s.reason}）`).join('、')}\n`);
       }
