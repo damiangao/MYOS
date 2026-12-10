@@ -32,7 +32,7 @@ try {
   linkOut = String(e.message).slice(0, 120);
 }
 
-// assert: 代码注释一律英文（WORKING-AGREEMENT §11.6）
+// assert: every code comment is English (WORKING-AGREEMENT §11.6)
 const comments = spawnSync('node', ['scripts/check-comments-en.mjs'], { encoding: 'utf8' });
 
 const checks = [
