@@ -56,9 +56,16 @@
 **还没对上的习惯**：`shift+tab` 循环档位、`ctrl+l` 模型选择器、`Ctrl-D` 退出、`Ctrl-L` 清屏、
 多行 `shift+enter`（Editor 自带但我们没在提示里写）。
 
+## M2 范围内新增：subagent
+
+用户日常依赖 subagent（弱模型 + 并行做扫描/调研）。见 `docs/plan/m2-subagent.md`：
+M2 只做 A（单个前台委派）与 B（两个并行），C（后台）、D（角色模板）延后。
+实现上借 `pi-subagents` 的编排约定，不自创。
+
 ## 明确不在 M2 范围
 
 - recipe / 固化 / 演进（M3 起）
+- 后台子任务、角色模板（subagent 的 C/D 档）
 - MCP、多设备、GUI
 - 覆盖率统计的口径调整
 
