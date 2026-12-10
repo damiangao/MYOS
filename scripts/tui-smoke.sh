@@ -58,6 +58,18 @@ if bclean | grep -aq '还在忙上一条'; then echo '  PASS 忙时提交保留�
 if bclean | grep -aq '思考档位已设为 off'; then echo '  PASS 忙后回车能执行'; else echo '  FAIL 忙后回车能执行'; fails=$((fails+1)); fi
 rm -rf "$BUSY_DIR" "$BOUT"
 
+# 卡住时能看见耗时、且 Ctrl-C 能中断（没有超时/进度的 agent 看起来和死了一样）
+STUCK_DIR=$(mktemp -d); mkdir -p "$STUCK_DIR/proj"; printf '# t\n' > "$STUCK_DIR/proj/AGENTS.md"
+SOUT=$(mktemp)
+(
+  sleep 4; printf '写一篇 3000 字的文章\r'; sleep 6; printf '\003'; sleep 3; printf '/exit\r'; sleep 2
+) | MYOS_HOME="$STUCK_DIR/data" HOME="$STUCK_DIR/home" timeout 40 \
+    script -q /dev/null bash -c "cd '$STUCK_DIR/proj' && myos --no-memory" > "$SOUT" 2>&1
+sclean() { LC_ALL=C tr '\r' '\n' < "$SOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
+if sclean | grep -aq 'Ctrl-C 可中断'; then echo '  PASS 长请求显示已等待时间'; else echo '  FAIL 长请求显示已等待时间'; fails=$((fails+1)); fi
+if sclean | grep -aq '正在收尾'; then echo '  PASS Ctrl-C 能中断长请求'; else echo '  FAIL Ctrl-C 能中断长请求'; fails=$((fails+1)); fi
+rm -rf "$STUCK_DIR" "$SOUT"
+
 # 启动时的项目信任询问（Claude Code / pi 的做法）：有受保护资源、没保存过决定时必须问一次
 TRUST_DIR=$(mktemp -d)
 mkdir -p "$TRUST_DIR/proj/.myos/extensions"

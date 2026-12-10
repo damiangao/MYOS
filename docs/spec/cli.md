@@ -54,6 +54,12 @@ myos               # 进 TUI
 - **cwd 决定 workspace**：会话、事件、STATE.md 都按这个目录来。
 - 只用 weak 档（deepseek）时不需要配任何 key；用 strong/judge 才 `export MYOS_NEXUS_KEY=…`。
 
+## 1.2 单轮超时
+
+- 默认 **180 秒**；到点中止该轮并记 `status: 'timeout'` + `node.failed{reason:'timeout'}`。
+- 可用 `MYOS_TURN_TIMEOUT_MS` 覆盖。
+- 界面在等待时显示已等待秒数与「Ctrl-C 可中断」——没有它，"思考中"和"已经死了"看起来一样。
+
 ## 2. 输出约定
 
 - 默认人类可读，`--json` 输出机器可读（同一份数据）。

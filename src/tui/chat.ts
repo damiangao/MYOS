@@ -140,6 +140,11 @@ export function startChatTui(opt: ChatTuiOptions): void {
     out.addChild(live);
     const loader = new Loader(tui, dim, dim, '思考中…');
     out.addChild(loader);
+    // 显示已等待秒数：没有它，界面「思考中」和「已经死了」看起来一样
+    const startedAt = Date.now();
+    const tick = setInterval(() => {
+      loader.setMessage(`思考中… ${Math.round((Date.now() - startedAt) / 1000)}s（Ctrl-C 可中断）`);
+    }, 1000);
     ctl = new AbortController();
 
     let acc = '';
@@ -157,6 +162,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
       if (r.text && r.text !== acc) live.setText(r.text);
       if (r.note) out.addChild(new Text(dim(r.note)));
     } finally {
+      clearInterval(tick);
       ctl = undefined;
       loader.stop();
       out.removeChild(loader);

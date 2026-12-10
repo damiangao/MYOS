@@ -45,6 +45,8 @@ export interface OpenSessionOptions {
 export interface AskOptions {
   onProgress?: (p: Progress) => void;
   signal?: AbortSignal;
+  /** 单轮超时；到点中止并记 status='timeout'（默认 180s，等于「别无限等」） */
+  timeoutMs?: number;
   /** 只有第一次提问该带记忆（spec/memory.md §1） */
   memory?: MemoryProvider;
 }
@@ -199,7 +201,14 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
 
       let aborted = false;
+      let timedOut = false;
       const onAbort = () => { aborted = true; void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
+      // 没有超时的 agent 会「永远思考中」：用户分不清是慢、是卡、还是已经死了
+      const timeoutMs = opts.timeoutMs ?? 180_000;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        void conv.abort(BACKGROUND_CONTEXT).catch(() => {});
+      }, timeoutMs);
       if (opts.signal) {
         if (opts.signal.aborted) onAbort();
         else opts.signal.addEventListener('abort', onAbort, { once: true });
@@ -230,7 +239,10 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
           entry: { kind: 'myos.user', data: { text: input } },
         } as any, BACKGROUND_CONTEXT);
         const settled = (await sub.wait(BACKGROUND_CONTEXT)) as any;
-        if (aborted) {
+        if (timedOut) {
+          status = 'timeout';
+          emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: 'timeout', timeout_ms: timeoutMs } });
+        } else if (aborted) {
           status = 'aborted';
           emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: 'aborted_by_user' } });
         } else if (settled?.status !== 'done') {
@@ -278,6 +290,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         }
       }
 
+      clearTimeout(timer);
       if (stopWatch) await stopWatch();
 
       // 工具调用：watch 只能看到"进行中的工具轮"，快的工具（grep/find/ls）常在两次提交之间结束。
