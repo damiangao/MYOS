@@ -18,13 +18,16 @@ myos                              # 进 TUI
 |---|---|
 | 想切模型 / 看有哪些 | `/model`；`/model strong`、`/model opus`、`/model nexus-opus/claude-opus-5-5` |
 | 想调思考档位 | `/thinking`；`/thinking high`（档位按当前模型校验，无效会直接拒绝） |
-| 想开新话题 / 回旧会话 | `/new`、`/resume 0` |
+| 想开新话题 / 回旧会话 | `/new`、`/resume <id>`（id 在底部状态行，退出时也会打印 `myos --resume <id>`） |
 | 项目第一次用 | `/init`（agent 读仓库写 `AGENTS.md`，不覆盖已有内容） |
 | 项目信任 | 启动时弹一次选择框（不加载 / 加载一次 / 加载并记住），默认「不加载」；事后想改可用 `/trust` |
 | 看到不对 | `/note 这里太长`（记判断，绑定到最近一次运行） |
 | 没 TUI 的环境 | `myos --plain` |
 
 退出：`/exit` 或空闲时 `Ctrl-C`。**回答过程中 `Ctrl-C` 只中断当前回答**，不退出。
+退出时会打印 `cd <目录> && myos --resume <id>`，下次直接粘上就能接着聊。
+
+底部状态行显示 `目录 · 模型 · 档位 · 会话 id`；输入 `/` 会弹出命令补全，`↑`/`↓` 翻历史输入。
 
 ---
 

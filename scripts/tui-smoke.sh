@@ -74,5 +74,22 @@ if tclean | grep -aq '要不要加载'; then echo '  PASS 启动询问项目信�
 if tclean | grep -aq 'myos/extensions'; then echo '  PASS 询问里列出来源'; else echo '  FAIL 询问里列出来源'; fails=$((fails+1)); fi
 rm -rf "$TRUST_DIR" "$TOUT"
 
+# 交互习惯（对齐 pi）：状态行、`/` 命令补全、退出时的 resume 提示
+HABIT_DIR=$(mktemp -d)
+mkdir -p "$HABIT_DIR/proj"; printf '# t\n' > "$HABIT_DIR/proj/AGENTS.md"
+HOUT=$(mktemp)
+(
+  sleep 4; printf '/'; sleep 1; printf '\x1b'; sleep 0.3; printf '\x15'
+  printf '/exit\r'; sleep 2
+) | MYOS_HOME="$HABIT_DIR/data" HOME="$HABIT_DIR/home" timeout 40 \
+    script -q /dev/null bash -c "cd '$HABIT_DIR/proj' && myos --no-memory" > "$HOUT" 2>&1
+
+hclean() { LC_ALL=C tr '\r' '\n' < "$HOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
+hcheck() { if hclean | grep -aq "$1"; then echo "  PASS $2"; else echo "  FAIL $2"; fails=$((fails+1)); fi; }
+hcheck 'proj · weak(deepseek-flash) · thinking' '底部状态行（模型 + 档位）'
+hcheck '切到第 n 个会话\|切到某个会话' '打 / 弹出命令补全'
+hcheck 'myos --resume [0-9a-f]\{8\}' '退出时打印 resume 命令（含会话 id）'
+rm -rf "$HABIT_DIR" "$HOUT"
+
 [ "$fails" -eq 0 ] && echo "全部通过" || echo "失败 $fails 项"
 exit $((fails > 0))

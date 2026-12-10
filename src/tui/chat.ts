@@ -8,10 +8,20 @@
  */
 import { Container, Editor, Markdown, ProcessTerminal, SelectList, Text, TuiMainScreen, matchesKey, Loader } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
+import { SlashAutocomplete, statusLine, toolLine } from './interaction.ts';
 import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, dim, cyan, yellow, red } from './theme.ts';
 
 export interface ChatTuiOptions {
+  /** 状态行显示用：当前目录（可省略） */
+  cwd?: string;
+  /** 当前会话 id（显示在状态行，与退出时打印的 --resume 对应） */
+  sessionId?: string;
+  /** 初始状态行里的模型与档位 */
+  modelLabel?: string;
+  thinkingLabel?: string;
+  /** 每轮结束后重新取一次，状态行据此刷新（换模型/改档位后不会骗人） */
+  status?: () => Promise<{ model?: string; thinking?: string }>;
   /** 启动提示（未初始化、信任未授予等），进界面后显示，避免建屏时被清掉 */
   hints?: string[];
   /**
@@ -29,14 +39,19 @@ export interface ChatTuiOptions {
   home: string;
   ctx?: {
     newSession: () => Promise<string>;
-    resume: (n: number) => Promise<string>;
+    resume: (id: string) => Promise<string>;
     model: (name?: string) => Promise<string>;
     thinking: (level?: string) => Promise<string>;
     trust: () => Promise<string>;
     reload: () => Promise<string>;
   };
   /** 处理一句话，返回最终答案；onProgress 用于增量输出 */
-  ask: (text: string, onProgress: (delta: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
+  ask: (
+    text: string,
+    onProgress: (delta: string) => void,
+    signal: AbortSignal,
+    onTool: (name: string, args?: string) => void,
+  ) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => void | Promise<void>;
 }
 
@@ -45,12 +60,18 @@ export function startChatTui(opt: ChatTuiOptions): void {
   const out = new Container();
   const editor = new Editor(tui, editorTheme as any, { paddingX: 1 });
 
+  // 底部状态行（pi 也有）：不知道自己在跟谁说话时，人会以为模型没换成功
+  const status = new Text(dim(statusLine({ dir: opt.cwd ?? '', model: opt.modelLabel, thinking: opt.thinkingLabel, session: opt.sessionId })));
   tui.addChild(new Text(cyan(opt.title)));
   tui.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断 · /exit 退出'), 1, 0));
   for (const h of opt.hints ?? []) tui.addChild(new Text(yellow(h), 1, 0));
   tui.addChild(out);
   tui.addChild(editor);
+  tui.addChild(status);
   tui.setFocus(editor);
+
+  // 交互习惯对齐：`/` 触发命令补全，提交后进历史（↑/↓ 翻）
+  editor.setAutocompleteProvider(new SlashAutocomplete());
 
   let busy = false;
   let ctl: AbortController | undefined;
@@ -59,6 +80,12 @@ export function startChatTui(opt: ChatTuiOptions): void {
     await opt.onExit?.();
     tui.stop();
     process.exit(0);
+  };
+
+  const refreshStatus = async () => {
+    const info = await opt.status?.();
+    status.setText(dim(statusLine({ dir: opt.cwd ?? '', model: info?.model ?? opt.modelLabel, thinking: info?.thinking ?? opt.thinkingLabel, session: opt.sessionId })));
+    tui.requestRender();
   };
 
   const runAsk = async (text: string) => {
@@ -75,7 +102,11 @@ export function startChatTui(opt: ChatTuiOptions): void {
         acc += delta;
         live.setText(acc);
         tui.requestRender();
-      }, ctl.signal);
+      }, ctl.signal, (name, args) => {
+        // 工具调用要看得见：pi 在对话流里直接显示，否则用户不知道它在干什么
+        out.addChild(new Text(dim(toolLine(name, args)), 1, 0));
+        tui.requestRender();
+      });
       // Watch 更新可能落后于最终回复。
       if (r.text && r.text !== acc) live.setText(r.text);
       if (r.note) out.addChild(new Text(dim(r.note)));
@@ -83,6 +114,7 @@ export function startChatTui(opt: ChatTuiOptions): void {
       ctl = undefined;
       loader.stop();
       out.removeChild(loader);
+      await refreshStatus();
     }
   };
 
@@ -98,8 +130,12 @@ export function startChatTui(opt: ChatTuiOptions): void {
       return;
     }
     busy = true;
+    editor.addToHistory(text);
     try {
-      const show = (message?: string) => out.addChild(new Text(dim(message ?? '不支持')));
+      const show = (message?: string) => {
+        out.addChild(new Text(dim(message ?? '不支持')));
+        void refreshStatus();
+      };
       const handled = await handleSlash(text, {
         ask: runAsk,
         exit,
@@ -140,6 +176,8 @@ export function startChatTui(opt: ChatTuiOptions): void {
 
   tui.start();
   out.addChild(new Text(dim('（会话已就绪）')));
+  // resume 回来的会话档位可能和 profile 默认值不同，启动即刷新一次
+  void refreshStatus();
 
   if (opt.trust) void askTrust(opt.trust);
 

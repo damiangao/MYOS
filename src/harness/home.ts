@@ -5,6 +5,7 @@
  * A 项目的上下文会污染 B 项目。按 cwd 分目录，会话天然隔离，`myos ls` 也有东西可列。
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { uuidv7 } from '@earendil-works/pi-ai';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -23,39 +24,67 @@ export function projectHome(cwd: string): string {
   return p;
 }
 
-/** 当前会话序号：`--new` 时 +1。会话 = 一个 sqlite 文件，落盘可见、可备份、可删 */
-export function currentSession(home: string): number {
+/**
+ * 会话身份是**一串 id**，不是递增序号。
+ *
+ * 为什么：序号 `#3` 只在同一个项目里唯一，一旦要跨目录/跨机器引用就撞车；
+ * pi 用 UUIDv7、Claude Code 用 UUID。这里取 uuidv7 的前 8 位十六进制——
+ * 够短、能按时间大致排序、也能在命令行里手打。
+ */
+export function newSessionId(): string {
+  return uuidv7().replace(/-/g, '').slice(0, 8);
+}
+
+/** 当前会话 id：`--new` 时换一个新的。会话 = 一个 sqlite 文件，落盘可见、可备份、可删 */
+export function currentSession(home: string): string | undefined {
   const f = join(home, 'harness', 'current');
-  if (!existsSync(f)) return 0;
-  const n = Number(readFileSync(f, 'utf8').trim());
-  return Number.isFinite(n) ? n : 0;
+  if (!existsSync(f)) return undefined;
+  const id = readFileSync(f, 'utf8').trim();
+  return id || undefined;
 }
 
-export function setCurrentSession(home: string, index: number): void {
+export function setCurrentSession(home: string, id: string): void {
   mkdirSync(join(home, 'harness'), { recursive: true });
-  writeFileSync(join(home, 'harness', 'current'), String(index));
+  writeFileSync(join(home, 'harness', 'current'), id);
 }
 
-/** 已存在的会话序号（有 session-<n>.sqlite 的） */
-export function listSessions(home: string): number[] {
+/** 已存在的会话 id（按修改时间，旧 → 新）。老的纯数字序号也算合法 id */
+export function listSessions(home: string): string[] {
   const dir = join(home, 'harness');
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
-    .map((f) => /^session-(\d+)\.sqlite$/.exec(f)?.[1])
-    .filter(Boolean)
-    .map((n) => Number(n))
-    .sort((a, b) => a - b);
+    .map((f) => /^session-(.+)\.sqlite$/.exec(f)?.[1])
+    .filter((x): x is string => Boolean(x))
+    .map((id) => ({ id, mtime: statSync(join(dir, `session-${id}.sqlite`)).mtimeMs }))
+    .sort((a, b) => a.mtime - b.mtime)
+    .map((x) => x.id);
 }
 
-export function bumpSession(home: string): number {
-  mkdirSync(join(home, 'harness'), { recursive: true });
-  const next = currentSession(home) + 1;
-  writeFileSync(join(home, 'harness', 'current'), String(next));
-  return next;
+/** 新建会话 id 并设为当前 */
+export function bumpSession(home: string): string {
+  const id = newSessionId();
+  setCurrentSession(home, id);
+  return id;
 }
 
-export function sessionDbPath(home: string, index: number | string): string {
-  return join(home, 'harness', `session-${index}.sqlite`);
+/**
+ * 把用户输入解析成会话 id：完整 id、唯一前缀、或 `#` 前缀都接受。
+ * 找一个不区分大小写；歧义时返回候选，让调用方报错而不是猜。
+ */
+export function resolveSession(home: string, query: string): { id?: string; ambiguous?: string[] } {
+  const q = query.trim().replace(/^#/, '').toLowerCase();
+  if (!q) return {};
+  const all = listSessions(home);
+  const exact = all.find((id) => id.toLowerCase() === q);
+  if (exact) return { id: exact };
+  const matches = all.filter((id) => id.toLowerCase().startsWith(q));
+  if (matches.length === 1) return { id: matches[0] };
+  if (matches.length > 1) return { ambiguous: matches };
+  return {};
+}
+
+export function sessionDbPath(home: string, id: string): string {
+  return join(home, 'harness', `session-${id}.sqlite`);
 }
 
 /**

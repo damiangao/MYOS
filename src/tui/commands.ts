@@ -34,7 +34,7 @@ export interface SlashContext {
 
 export const HELP = `命令：
   /new             开一个新会话
-  /resume <n>      切到第 n 个会话（0 开始）
+  /resume <id>     切到某个会话（id 或唯一前缀）
   /model [名字]    换模型（weak / strong / opus / provider/model；不带参数列全部）
   /thinking [lvl]  查看当前档位或设置模型支持的思考等级
   /reload          重新加载扩展与 skills（写完新工具后用）
@@ -56,9 +56,8 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
     case 'reload': await c.reload(); return true;
     case 'new': await c.newSession(); return true;
     case 'resume': {
-      const n = Number(rest[0]);
-      if (!Number.isInteger(n) || n < 0) { c.help(); return true; }
-      await c.resume(n); return true;
+      if (!rest[0]) { c.help(); return true; }
+      await c.resume(rest[0]); return true;
     }
     case 'model': await c.model(rest[0]); return true;
     case 'thinking': await c.thinking(rest[0]); return true;

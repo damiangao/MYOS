@@ -42,7 +42,7 @@ export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResu
     // - 共用一个 'runs' 库 → 所有 `myos chat` / recipe 节点串成一条无限增长的对话，
     //   上一次运行的内容会泄漏进下一次（实测第二次 chat 记得第一次的数字）
     // 与 `pi -p` 一致：一次性运行就是一个新会话。转写保留在盘上，供以后做轨迹。
-    index: `run-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`,
+    id: `run-${randomUUID().slice(0, 8)}`,
     instructions: o.instructions, policy: o.policy, compaction: o.compaction, approve: o.approve,
     thinkingLevel: o.thinkingLevel,
   });

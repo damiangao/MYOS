@@ -262,10 +262,10 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   if (!cmd) {
-    const [{ startChatTui }, { openSession }, profileMod, { buildModels, explainUnavailable }, { OpenVikingMemory }, homeMod, { getSupportedThinkingLevels, clampThinkingLevel }] = await Promise.all([
+    const [{ startChatTui }, { openSession }, profileMod, { buildModels, explainUnavailable }, { OpenVikingMemory }, homeMod, { getSupportedThinkingLevels, clampThinkingLevel }, { modelLabel }] = await Promise.all([
       import('./tui/chat.ts'), import('./harness/session.ts'), import('./harness/profile.ts'),
       import('./harness/models.ts'), import('./harness/memory.ts'), import('./harness/home.ts'),
-      import('@earendil-works/pi-ai'),
+      import('@earendil-works/pi-ai'), import('./tui/interaction.ts'),
     ]);
     const profile = profileMod.loadProfile(flag('--profile') ?? defaultProfilePath());
     const tier = (flag('--tier') ?? 'weak') as 'weak' | 'strong' | 'local';
@@ -274,6 +274,20 @@ export async function main(argv: string[]): Promise<number> {
     const cwd = flag('--dir') ?? process.cwd();
     const projHome = flag('--home') ?? homeMod.projectHome(cwd);
     if (rest.includes('--new')) homeMod.bumpSession(projHome);
+    // --resume <n> 与退出时打印的命令对应；不传就沿用 current
+    const resumeAt = flag('--resume');
+    if (resumeAt !== undefined) {
+      const hit = homeMod.resolveSession(projHome, resumeAt);
+      if (hit.ambiguous) {
+        process.stderr.write(`有多个会话匹配 ${resumeAt}：${hit.ambiguous.join(', ')}\n`);
+        return 2;
+      }
+      if (!hit.id) {
+        process.stderr.write(`没有会话 ${resumeAt}（现有：${homeMod.listSessions(projHome).join(', ') || '无'}）\n`);
+        return 3;
+      }
+      homeMod.setCurrentSession(projHome, hit.id);
+    }
 
     const models = buildModels(profile);
     if (!models.getModel(ref.provider, ref.model)) {
@@ -294,11 +308,11 @@ export async function main(argv: string[]): Promise<number> {
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
     let first = true;
 
-    const reopen = async (index: number) => {
+    const reopen = async (id: string) => {
       const { model, thinkingLevel } = await session.settings();
       await session.close();
-      session = await openSession({ ...approvedOptions, index, model: model ?? sessionOptions.model, thinkingLevel });
-      homeMod.setCurrentSession(projHome, index);
+      session = await openSession({ ...approvedOptions, id, model: model ?? sessionOptions.model, thinkingLevel });
+      homeMod.setCurrentSession(projHome, id);
       first = true;   // 新会话重新召回一次记忆
     };
 
@@ -317,19 +331,23 @@ export async function main(argv: string[]): Promise<number> {
 
     const sessionCtx = {
       newSession: async () => {
-        const n = homeMod.bumpSession(projHome);
-        await reopen(n);
-        return `已开新会话 #${n}`;
+        const id = homeMod.bumpSession(projHome);
+        await reopen(id);
+        return `已开新会话 ${id}`;
       },
-      resume: async (n: number) => {
-        const exists = homeMod.listSessions(projHome);
-        if (!exists.includes(n)) return `没有会话 #${n}（现有：${exists.join(', ') || '无'}）`;
-        await reopen(n);
-        return `已切到会话 #${n}`;
+      resume: async (query: string) => {
+        const hit = homeMod.resolveSession(projHome, String(query));
+        if (hit.ambiguous) return `有多个会话匹配 ${query}：${hit.ambiguous.join(', ')}`;
+        if (!hit.id) {
+          const all = homeMod.listSessions(projHome);
+          return `没有会话 ${query}（现有：${all.join(', ') || '无'}）`;
+        }
+        await reopen(hit.id);
+        return `已切到会话 ${hit.id}`;
       },
       reload: async () => {
-        await reopen(Number(session.index));
-        return `已重新加载（扩展与 skills 已刷新，会话 #${session.index} 保留）`;
+        await reopen(session.id);
+        return `已重新加载（扩展与 skills 已刷新，会话 ${session.id} 保留）`;
       },
       trust: async () => {
         await trustMod.saveTrust(trust.saveDir ?? cwd, true, homeMod.baseDir());
@@ -359,10 +377,18 @@ export async function main(argv: string[]): Promise<number> {
       },
     };
 
-    const askFn = async (text: string, onProgress: (d: string) => void, signal: AbortSignal) => {
+    const askFn = async (
+      text: string,
+      onProgress: (d: string) => void,
+      signal: AbortSignal,
+      onTool?: (name: string, args?: string) => void,
+    ) => {
       const r = await session.ask(text, {
         signal,
-        onProgress: (p) => { if (p.kind === 'text') onProgress(p.text); },
+        onProgress: (p) => {
+          if (p.kind === 'text') onProgress(p.text);
+          else if (p.kind === 'tool') onTool?.(p.name, (p as any).args);
+        },
         // 记忆只在开场召回一次；且**未初始化的项目不召回**（spec/memory.md §2.1）
         memory: first && initialized ? memory : undefined,
       });
@@ -376,6 +402,12 @@ export async function main(argv: string[]): Promise<number> {
     if (trust.hasProtected && !trust.granted && rest.includes('--plain')) {
       process.stderr.write(`这个目录有 ${trust.protectedPaths.length} 处可执行资源，未信任，已跳过（--approve 或 /trust 可授权）\n`);
     }
+    let hinted = false;
+    const resumeHint = () => {
+      if (hinted) return;
+      hinted = true;
+      process.stdout.write(`\n要继续这次会话：\n  cd ${cwd} && myos --resume ${session.id}\n`);
+    };
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
     const hints = initialized ? [] : ['输入 /init 生成项目说明（AGENTS.md）。'];
     // 启动时问一次，而不是让人记一条命令（Claude Code / pi 都这么做）。
@@ -389,10 +421,10 @@ export async function main(argv: string[]): Promise<number> {
             approved = true;
             if (choice === 'always') {
               trustMod.saveTrust(trust.saveDir ?? cwd, true, homeMod.baseDir());
-              await reopen(Number(session.index));
+              await reopen(session.id);
               return `已受信任并记住：${trust.saveDir ?? cwd}（项目级 skills 与扩展已生效）`;
             }
-            await reopen(Number(session.index));
+            await reopen(session.id);
             return '本次已加载（下次进来还会再问）';
           },
         }
@@ -400,15 +432,28 @@ export async function main(argv: string[]): Promise<number> {
 
     if (rest.includes('--plain')) {
       const { startPlain } = await import('./tui/plain.ts');
-      await startPlain({ title, home: projHome, ask: askFn, ctx: sessionCtx, onExit: async () => { await session.close(); } });
+      await startPlain({
+        title, home: projHome, ask: askFn, ctx: sessionCtx,
+        // /exit 走 process.exit：提示必须在退出之前打，否则永远看不到
+        onExit: async () => { resumeHint(); await session.close(); },
+      });
+      resumeHint();   // 输入流结束（管道）时也提示一次
       return 0;
     }
 
     try {
       startChatTui({
         title, hints, trust: trustPrompt, home: projHome, ctx: sessionCtx,
+        cwd: cwd.split('/').pop(),
+        sessionId: session.id,
+        modelLabel: `${tier}(${ref.model})`,
+        thinkingLabel: ref.thinking,
+        status: async () => {
+          const { model, thinkingLevel } = await session.settings();
+          return { model: modelLabel(profile, model), thinking: thinkingLevel };
+        },
         ask: askFn,
-        onExit: async () => { await session.close(); },
+        onExit: async () => { resumeHint(); await session.close(); },
       });
     } catch (e) {
       // 没有 TTY（管道、CI）时 TUI 起不来，别装作成功

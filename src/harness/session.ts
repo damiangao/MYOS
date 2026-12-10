@@ -21,7 +21,7 @@ import { toolCallsFrom } from './transcript.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
-import { currentSession, sessionDbPath } from './home.ts';
+import { bumpSession, currentSession, sessionDbPath } from './home.ts';
 import { resolveTrust, type TrustDecision } from './trust.ts';
 import { configFromEnv, exportTraces } from '../telemetry/otlp.ts';
 
@@ -34,9 +34,9 @@ export interface OpenSessionOptions {
   instructions?: string;
   policy?: HarnessPolicy;
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
-  /** 用哪个会话库文件（默认 currentSession）。
-   *  传 'runs' 表示「一次性运行专用库」——不污染 TUI 的聊天会话。 */
-  index?: number | string;
+  /** 会话 id（默认 currentSession，没有就新建一个）。
+   *  一次性运行传自己的 id，不污染 TUI 的聊天会话。 */
+  id?: string;
   /** 项目信任覆盖（--approve / --no-approve）；省略时按 trust.json 或默认拒绝 */
   approve?: boolean;
   noApprove?: boolean;
@@ -58,8 +58,8 @@ export interface AskResult {
 }
 
 export interface HarnessSession {
-  /** 这个会话对应的库文件序号 */
-  readonly index: number | string;
+  /** 这个会话的 id */
+  readonly id: string;
   ask(input: string, o?: AskOptions): Promise<AskResult>;
   settings(): Promise<Pick<Agent, 'model' | 'thinkingLevel'>>;
   configure(change: Pick<AgentChange, 'model' | 'thinkingLevel'>): Promise<void>;
@@ -78,7 +78,7 @@ function textOf(content: unknown): string {
 
 export async function openSession(o: OpenSessionOptions): Promise<HarnessSession> {
   const store = new EventStore(o.home);
-  const index = o.index ?? currentSession(o.home);
+  const id = o.id ?? currentSession(o.home) ?? bumpSession(o.home);
   const ctxFile = loadContext(o.cwd);
   const projectRules = renderContext(ctxFile);
   const state = readState(o.cwd);
@@ -93,7 +93,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
   mkdirSync(join(o.home, 'harness'), { recursive: true });
   const harness = await Harness.open(
-    await openNodeSqliteStorage(sessionDbPath(o.home, index)),
+    await openNodeSqliteStorage(sessionDbPath(o.home, id)),
     {
       models: o.models,
       registry,
@@ -118,7 +118,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   let pendingExport: Promise<unknown> | null = null;
 
   return {
-    index,
+    id,
     settings: () => conv.agent(BACKGROUND_CONTEXT),
     configure: (change) => conv.configure(change, BACKGROUND_CONTEXT),
     async ask(input: string, opts: AskOptions = {}): Promise<AskResult> {

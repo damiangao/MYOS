@@ -11,13 +11,18 @@ export interface PlainOptions {
   /** 会话控制（/new /resume /model /thinking） */
   ctx?: {
     newSession: () => Promise<string>;
-    resume: (n: number) => Promise<string>;
+    resume: (id: string) => Promise<string>;
     model: (name?: string) => Promise<string>;
     thinking: (level?: string) => Promise<string>;
     trust: () => Promise<string>;
     reload: () => Promise<string>;
   };
-  ask: (text: string, onDelta: (d: string) => void, signal: AbortSignal) => Promise<{ ok: boolean; text: string; note?: string }>;
+  ask: (
+    text: string,
+    onDelta: (d: string) => void,
+    signal: AbortSignal,
+    onTool?: (name: string, args?: string) => void,
+  ) => Promise<{ ok: boolean; text: string; note?: string }>;
   onExit?: () => Promise<void> | void;
 }
 
@@ -36,7 +41,7 @@ export async function startPlain(o: PlainOptions): Promise<void> {
     try {
       const handled = await handleSlash(text, {
         ask: async (prompt) => { const r = await o.ask(prompt, (d) => { acc += d; process.stdout.write(d); }, ctl!.signal); if (r.note) process.stdout.write(`\n${r.note}`); process.stdout.write('\n'); },
-        exit: async () => { process.exit(0); },
+        exit: async () => { await o.onExit?.(); process.exit(0); },
         state: () => process.stdout.write('（用 `myos state` 查看，或 /init 让 agent 维护）\n'),
         help: () => process.stdout.write(HELP + '\n'),
         newSession: async () => { process.stdout.write(((await o.ctx?.newSession()) ?? '不支持') + '\n'); },
