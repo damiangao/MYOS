@@ -22,6 +22,7 @@
 - [ ] 用户试用验收（清单 12 条 + 主观题）
 - [ ] M2 内的 subagent：前台委派 + 两路并行（`docs/plan/m2-subagent.md`）
 - [ ] 固化：从 ≥3 条轨迹归纳主路径（process discovery）
+- [x] 观测：OTLP 导出已连通（`myos otel check`，面板实测可见）
 - [ ] MCP（用量最低，计划接现成）
 
 ## 用法（人写）

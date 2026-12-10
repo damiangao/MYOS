@@ -63,10 +63,13 @@ export OTEL_EXPORTER_OTLP_TRACES_HEADERS="x-tls-otel-tracetopic=...,x-tls-otel-a
 **未验证**：数据是否在 Langfuse 里正确显示（需要他的账号面板确认）。
 这里必须诚实：HTTP 200 只证明"送达"，不证明"后端能正确解析我们的 JSON"。
 
-**2026-12-10 实况**：之前一直没通——`HTTP 400 MissingAuthField`，因为 `x-tls-otel-apikey` 为空
-并且 tracetopic 是旧的。修正 header 后 `myos otel check` 返回 200 并打印 traceId。
-**但在面板里搜到那条 trace 之前，观测仍记为「未连通」**（这是用户定的规矩）。
-自检：`myos otel check` 会先查配置（端点后缀、空 header），再发最小 trace。
+**2026-12-10 实况：已连通，并在面板里亲眼看到。**
+
+- 之前的失败：`HTTP 400 MissingAuthField`——`x-tls-otel-apikey` 为空、tracetopic 用的是旧值
+- 修正后 `myos otel check` 返回 200 并打印 traceId（`5cad39b721a2c6c184eafa057b0eb70c`），
+  用户在该 TLS 面板里搜到对应 trace = **端到端确认**，不只是"送达"
+- 自检：`myos otel check` 先查配置（端点后缀、空 header），再发最小 trace；
+  失败时带后端原始错误，会话内每会话提示一次（不再静默）
 
 ---
 
