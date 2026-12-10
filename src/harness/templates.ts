@@ -1,16 +1,16 @@
 /**
- * prompt 模板（照 pi 的约定：Markdown 文件即命令）。
+ * Prompt templates (pi convention: a Markdown file is a command).
  *
- * 目录：`~/.myos/prompts/*.md`（用户级）与 `<项目>/.myos/prompts/*.md`（项目级，需项目受信任）。
- * 文件名就是命令名；frontmatter 支持 `description` 与 `argument-hint`。
+ * Directories: `~/.myos/prompts/*.md` (user) and `<project>/.myos/prompts/*.md` (project, needs project trust).
+ * The file name is the command name; frontmatter supports `description` and `argument-hint`.
  *
- * 替换语法与 pi 一致，不自己发明：
- *   $1 $2 …      位置参数
- *   $@ $ARGUMENTS 全部参数
- *   ${1:-默认}   带默认值
- *   ${@:N} ${@:N:L} 从第 N 个开始的 L 个
+ * Substitution syntax matches pi; nothing invented:
+ *   $1 $2 ...     positional arguments
+ *   $@ $ARGUMENTS all arguments
+ *   ${1:-default} with a default value
+ *   ${@:N} ${@:N:L} L arguments starting at N
  *
- * 不建索引、不落库：文件就是真相。`/reload` 或新会话重新读一遍即可。
+ * No index, no database: the files are the truth. `/reload` or a new session rereads them.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -45,7 +45,7 @@ export function loadTemplates(cwd: string, opts: { home?: string; allowProject?:
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.md')).sort()) {
       const name = f.replace(/\.md$/, '');
-      if (seen.has(name)) continue;   // 用户级优先，项目级不覆盖
+      if (seen.has(name)) continue;   // User level wins; project level never overrides
       seen.add(name);
       const path = join(dir, f);
       const { data, body } = frontmatter(readFileSync(path, 'utf8'));
@@ -62,7 +62,7 @@ export function loadTemplates(cwd: string, opts: { home?: string; allowProject?:
   return out;
 }
 
-/** 参数解析：shell 风格的引号，与 pi 的描述一致 */
+/** Argument parsing: shell-style quoting, matching pi's description */
 export function parseArgs(input: string): string[] {
   const out: string[] = [];
   let cur = '';
@@ -89,15 +89,15 @@ export function parseArgs(input: string): string[] {
 }
 
 /**
- * 把模板正文的占位符换掉。支持：
- *   $1 $2 … · $@ · $ARGUMENTS · ${1} · ${1:-默认} · ${@:N} · ${@:N:L} · ${@:-默认}
+ * Replace the template body's placeholders. Supports:
+ * $1 $2 ... | $@ | $ARGUMENTS | ${1} | ${1:-default} | ${@:N} | ${@:N:L} | ${@:-default}
  */
 export function expandTemplate(body: string, args: string[]): string {
   const all = args.join(' ');
   const decide = (inner: string): string | undefined => {
-    // ${...} 里的内容：位置 | 位置:-默认 | @:N | @:N:L | @:-默认
+    // Inside ${...}: position | position:-default | @:N | @:N:L | @:-default
     const [head = '', ...rest] = inner.split(':');
-    // `${1:-默认}` 的默认值是 `-` 后面的整段（可能自带冒号），别把第一个元素一起吃掉
+    // In `${1:-default}` the default is everything after `-` (which may contain colons); do not swallow the first element
     const withDefault = rest.length && rest[0]!.startsWith('-')
       ? [rest[0]!.slice(1), ...rest.slice(1)].join(':')
       : undefined;

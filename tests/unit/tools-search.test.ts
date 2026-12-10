@@ -1,4 +1,4 @@
-// 单元断言：grep/find/ls 的基本行为与截断标记
+// Unit assertion: basic grep/find/ls behavior and the truncation marker
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';

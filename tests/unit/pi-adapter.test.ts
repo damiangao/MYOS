@@ -1,5 +1,5 @@
-// mocks: pi 事件流（形状取自真实会话，内容替换为合成数据）
-// proves: 事件映射与 usage 提取正确、run 边界用 agent_settled；不证明真实模型行为
+// mocks: pi event stream (shape from a real session, content replaced with synthetic data)
+// proves: event mapping and usage extraction, run boundary at agent_settled; not real model behavior
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mapPiStream, splitJsonl } from '../../src/adapters/pi.ts';

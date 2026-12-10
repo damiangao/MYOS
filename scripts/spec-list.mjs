@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 只列「中文一句话 + 命令」，给人批题用（WORKING-AGREEMENT §3）
+// Lists one Chinese sentence plus the command, for the human to approve criteria (WORKING-AGREEMENT §3)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 

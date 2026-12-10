@@ -1,4 +1,4 @@
-// 单元断言：扩展加载、坏扩展不影响其它、未信任项目级跳过
+// Unit assertion: extension loading, a broken extension affects no other, untrusted project-level ones are skipped
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';

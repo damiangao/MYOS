@@ -1,5 +1,5 @@
-// mocks: 无 —— 真实模型 + 真实 shell（默认 skip）
-// proves: bash 里的 git push 被权限 hook 拦截，且模型收到 blocked 而不是执行
+// mocks: none - real model and real shell (skipped by default)
+// proves: a bash git push is blocked by the permission hook and the model receives blocked instead of execution
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';

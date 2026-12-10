@@ -1,4 +1,4 @@
-// prompt 模板：文件即命令，替换语法与 pi 一致
+// Prompt templates: a file is a command, substitution matches pi
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';

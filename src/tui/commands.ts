@@ -1,11 +1,11 @@
 /**
- * 斜杠命令（会话内，不是 CLI 子命令）。
+ * Slash commands: in-session, not CLI subcommands.
  *
- * 约定来源：Claude Code 用 `/init` 在会话里生成 CLAUDE.md；pi 没有这个命令。
- * MYOS 跟前者一致——**不额外发明 CLI 子命令**。
+ * Source of the convention: Claude Code generates CLAUDE.md via `/init` in a session; pi has no such command.
+ * MYOS follows the former — **no invented CLI subcommands**.
  *
- * `/init` 不是「套模板生成文件」，而是把一段任务交给 agent：让它读仓库、写 AGENTS.md。
- * 这样它写的内容来自实际代码，而不是我的猜测。
+ * `/init` is not "render a template into a file"; it hands the agent a task: read the repo, write AGENTS.md.
+ * That way the content comes from the actual code rather than guesses.
  */
 export const INIT_PROMPT = `请为当前仓库写一份 AGENTS.md（若已存在则在其基础上补充，不要覆盖已有内容）。
 
@@ -19,13 +19,13 @@ export const INIT_PROMPT = `请为当前仓库写一份 AGENTS.md（若已存在
 只写事实，读不到的就写「未知」并说明你查了哪些位置。`;
 
 export interface SlashContext {
-  /** 会话设置（只读视图） */
+  /** Session settings (read-only view) */
   settings: () => Promise<string>;
-  /** 当前快捷键 */
+  /** Current keybindings */
   hotkeys: () => Promise<string>;
-  /** 自定义模板命令：返回展开后的提示词；不认识就返回 undefined */
+  /** Custom template command: returns the expanded prompt, or undefined when unknown */
   template?: (name: string, args: string) => Promise<string | undefined>;
-  /** `/skill:<name>`：返回技能正文拼成的提示词；不认识就返回 undefined */
+  /** `/skill:<name>`: returns a prompt built from the skill body, or undefined when unknown */
   skillAsCommand?: (name: string, args: string) => Promise<string | undefined>;
   ask: (text: string) => Promise<void>;
   exit: () => Promise<void>;
@@ -50,6 +50,7 @@ export const HELP = `命令：
   /fork            从这处分叉出新会话
   /clone           复制当前会话
   /tree            看会话树（分叉关系）
+  /btw <问题>      旁问：用当前上下文回答，不写进历史
   /name [名字]     给会话起名 / 查看当前名字
   /session         会话信息与统计（模型、上下文、累计用量）
   /settings        看当前设置（只读，改文件后 /reload）
@@ -63,7 +64,7 @@ export const HELP = `命令：
   /exit            退出
 其它输入直接发给模型。`;
 
-/** 返回 true 表示已处理，不要再发给模型 */
+/** true means handled: do not send it to the model */
 export async function handleSlash(input: string, c: SlashContext): Promise<boolean> {
   const t = input.trim();
   if (!t.startsWith('/')) return false;
@@ -74,13 +75,18 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
     case 'reload': await c.reload(); return true;
     case 'new': await c.newSession(); return true;
     case 'resume':
-      // 不带参数 = 打开可选列表（pi / Claude Code 都是这么用）
+      // No argument opens the picker (how pi and Claude Code use it)
       await c.resume(rest[0]); return true;
     case 'model': await c.model(rest[0]); return true;
     case 'thinking': await c.thinking(rest[0]); return true;
     case 'fork': await c.fork(); return true;
     case 'clone': await c.clone(); return true;
     case 'tree': await c.tree(); return true;
+    case 'btw': {
+      const q = rest.join(' ').trim();
+      if (!q) { c.help(); return true; }
+      await c.btw(q); return true;
+    }
     case 'name': await c.name(rest.join(' ').trim() || undefined); return true;
     case 'session': await c.session(); return true;
     case 'settings': await c.settings(); return true;
@@ -93,7 +99,7 @@ export async function handleSlash(input: string, c: SlashContext): Promise<boole
     case 'exit':
     case 'q': await c.exit(); return true;
     default: {
-      // `/skill:<name>` 优先于模板
+      // `/skill:<name>` takes precedence over templates
       if (cmd.startsWith('skill:') && c.skillAsCommand) {
         const expanded = await c.skillAsCommand(cmd.slice('skill:'.length), rest.join(' '));
         if (expanded !== undefined) { await c.ask(expanded); return true; }

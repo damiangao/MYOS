@@ -1,5 +1,5 @@
-// 单元断言：ov 输出解析与预算裁剪
-// 注意：URI 用变量拼接，避免把 viking 协议的完整串写进源码（会触发 OpenViking 的 URI 守卫）
+// Unit assertion: ov output parsing and budget clipping
+// Note: URIs are assembled from variables so no full viking:// string lands in source (it trips OpenViking's URI guard)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { parseOvFind, clip, renderRecall, BUDGET } from '../../src/harness/memory.ts';

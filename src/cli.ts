@@ -1,7 +1,7 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 /**
- * MYOS CLI 入口。启动不得发起任何网络请求（--version < 200ms）。
- * 退出码（spec/cli.md §3）：0 成功 / 1 检查未通过 / 2 用法 / 3 环境 / 4 预算 / 5 输入无效
+ * MYOS CLI entry. Startup must make no network requests (`--version` under 200ms).
+ * Exit codes (spec/cli.md §3): 0 ok / 1 check failed / 2 usage / 3 environment / 4 budget / 5 invalid input
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -19,7 +19,7 @@ export function version(): string {
   return (JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')) as { version: string }).version;
 }
 
-/** profile 相对包根解析，不依赖用户在哪个目录执行 */
+/** Resolve the profile against the package root, so the working directory does not matter */
 export function defaultProfilePath(): string {
   return join(here, '..', 'profiles', 'default.yaml');
 }
@@ -32,7 +32,7 @@ export function home(): string {
   return process.env.MYOS_HOME ?? join(process.env.HOME ?? '.', '.myos');
 }
 
-/** 当前目录的 git 分支（footer 第一行）；拿不到就空着，别报错 */
+/** git branch of the current directory (footer line 1); empty when unavailable, never an error */
 export function branchName(cwd: string): string | undefined {
   try {
     const out = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -64,7 +64,7 @@ export async function main(argv: string[]): Promise<number> {
 
   if (cmd === '--version' || cmd === '-v') { process.stdout.write(version() + '\n'); return 0; }
 
-  // `myos --plain` / `myos --tier strong`：没有子命令但带了 flag → 进交互模式
+  // `myos --plain` / `myos --tier strong`: no subcommand but flags -> interactive mode
   if (cmd && cmd.startsWith('-')) { rest = [cmd, ...rest]; cmd = ''; }
 
   if (cmd === 'check') {
@@ -87,8 +87,8 @@ export async function main(argv: string[]): Promise<number> {
     const recipe = parseRecipe(readFileSync(resolve(file), 'utf8'), file);
     const input = flag('--input') ? JSON.parse(readFileSync(resolve(flag('--input')!), 'utf8')) : {};
 
-    // 注册 agent 节点实现（`agent.session@1`）并给出运行时上下文。
-    // 不注册的话，recipe 里任何 agent 节点都会报 missing_impl——这正是 review #7。
+    // Register the agent node implementation (`agent.session@1`) and provide its runtime context.
+    // Without it every agent node in a recipe fails with missing_impl — that was review #7.
     const [{ loadProfile }, { buildModels, explainUnavailable }, homeMod] = await Promise.all([
       import('./harness/profile.ts'), import('./harness/models.ts'), import('./harness/home.ts'),
     ]);
@@ -96,7 +96,7 @@ export async function main(argv: string[]): Promise<number> {
     const profile = loadProfile(defaultProfilePath());
     const models = buildModels(profile);
     const cwd = flag('--dir') ?? process.cwd();
-    // 默认写当前项目的 home，与 `myos ls` / `myos show` 一致（不然「列得出、打不开」）
+    // Default to the project home, matching `myos ls` / `myos show` (otherwise listed but unopenable)
     const runHome = flag('--home') ?? homeMod.projectHome(cwd);
     const store = new EventStore(runHome);
     const runtime = { models, profile, home: runHome, cwd };
@@ -122,10 +122,10 @@ export async function main(argv: string[]): Promise<number> {
     if (!message) { usage(); return 2; }
     const driverName = flag('--driver');
 
-    // 默认：MYOS 自己的 harness（主线）；--driver 则驱动外部 agent（对照组）
+    // Default: MYOS's own harness (the main line); --driver drives an external agent (control arm)
     let streamed = '';
     if (!driverName) {
-      // 懒加载：harness 会把 pi-durable / pi-ai 整包拖进来，静态 import 会让 --version 从 20ms 涨到 260ms
+      // Lazy load: the harness pulls in all of pi-durable / pi-ai; a static import takes --version from 20ms to 260ms
       const [{ runInHarness }, { loadProfile }, { buildModels, explainUnavailable }, { OpenVikingMemory }, home] = await Promise.all([
         import('./harness/run.ts'), import('./harness/profile.ts'),
         import('./harness/models.ts'), import('./harness/memory.ts'), import('./harness/home.ts'),
@@ -158,14 +158,14 @@ export async function main(argv: string[]): Promise<number> {
         model: { provider: ref.provider, modelId: ref.model },
         thinkingLevel: ref.thinking,
         models: modelsChat,
-        // chat 默认开记忆；--no-memory 关掉（做对照实验时必须关）
+        // Memory is on for chat; --no-memory turns it off (mandatory for controlled comparisons)
         memory: rest.includes('--no-memory') ? undefined : new OpenVikingMemory(),
         onProgress: (p) => {
           if (p.kind === 'text') { streamed += p.text; process.stdout.write(p.text); }
           else if (p.kind === 'tool') process.stdout.write(`\n[tool] ${p.name}\n`);
         },
       });
-      // watch 的增量是节流的，末尾可能落后于已提交的答案：只补差量，不重复打印
+      // Watch deltas are throttled and may lag behind the committed answer: append only the difference, never reprint
       if (!streamed) process.stdout.write(r.answer);
       else if (r.answer.startsWith(streamed)) process.stdout.write(r.answer.slice(streamed.length));
       else if (r.answer !== streamed) process.stdout.write('\n' + r.answer);
@@ -199,7 +199,7 @@ export async function main(argv: string[]): Promise<number> {
     }
     const problem = tel.configProblem(cfg);
     if (problem) { process.stderr.write(`配置有问题：${problem}\n`); return 3; }
-    // 发一个最小 trace：能在面板里搜到 traceId 才算真的通
+    // Send a minimal trace: only finding the traceId in the panel counts as working
     const runId = `r-otel${Date.now().toString(36).slice(-4)}`;
     const now = new Date().toISOString();
     const events: any[] = [
@@ -288,8 +288,8 @@ export async function main(argv: string[]): Promise<number> {
     if (!id) { usage(); return 2; }
     const homeMod = await import('./harness/home.ts');
     const cwd = flag('--dir') ?? process.cwd();
-    // 默认查当前项目：`myos ls` 列出来的 run 都在项目目录下，
-    // 查全局 ~/.myos 会「列出了却打不开」（review #9）。找不到再遍历所有项目。
+    // Default to the current project: every run `myos ls` lists lives under a project directory,
+    // so a global ~/.myos lists runs that cannot be opened (review #9). Fall back to every project.
     const h = homeMod.locateRun(id, { home: flag('--home') ?? homeMod.projectHome(cwd), cwd });
     if (!h) { process.stderr.write(`没有这个 run: ${id}\n`); return 3; }
     const events = new EventStore(h).readRun(id);
@@ -313,7 +313,7 @@ export async function main(argv: string[]): Promise<number> {
     const cwd = flag('--dir') ?? process.cwd();
     const projHome = flag('--home') ?? homeMod.projectHome(cwd);
     if (rest.includes('--new')) homeMod.bumpSession(projHome);
-    // --resume <n> 与退出时打印的命令对应；不传就沿用 current
+    // --resume <id> matches the command printed on exit; without it the current session is used
     const resumeAt = flag('--resume');
     if (resumeAt !== undefined) {
       const hit = homeMod.resolveSession(projHome, resumeAt);
@@ -340,26 +340,26 @@ export async function main(argv: string[]): Promise<number> {
       model: { provider: ref.provider, modelId: ref.model },
       thinkingLevel: ref.thinking,
     };
-    // 用户在启动询问里选了加载时，重开会话要带上 approve（原 flag 仍然只是 flag）
+    // When the startup prompt chose to load, reopening must carry approve (the original flag is only a flag)
     let approved = rest.includes('--approve');
     const approvedOptions = { ...sessionOptions, get approve() { return approved; } };
     let session = await openSession(sessionOptions);
     const memory = rest.includes('--no-memory') ? undefined : new OpenVikingMemory();
-    // prompt 模板与技能：文件即真相，启动时读一次（/reload 会重新走这里）
+    // Prompt templates and skills: files are the truth, read once at startup (/reload runs this again)
     const { loadTemplates, parseArgs, expandTemplate } = await import('./harness/templates.ts');
     const { discoverSkills } = await import('./harness/skills.ts');
-    // 项目级模板要等 trust 算完才知道能不能读（见下方 trust 计算）
+    // Project-level templates depend on the trust decision computed further below
     let templates: Awaited<ReturnType<typeof loadTemplates>> = [];
     let first = true;
 
-    // 界面拿到「会话变了」的信号后回放新历史、刷新状态行
+    // The UI replays the new history and refreshes the footer after a session switch
     let onSessionSwitched: (() => void) | undefined;
     const reopen = async (id: string) => {
       const { model, thinkingLevel } = await session.settings();
       await session.close();
       session = await openSession({ ...approvedOptions, id, model: model ?? sessionOptions.model, thinkingLevel });
       homeMod.setCurrentSession(projHome, id);
-      first = true;   // 新会话重新召回一次记忆
+      first = true;   // first = true;   // a new session recalls memory once
       onSessionSwitched?.();
     };
 
@@ -442,7 +442,7 @@ export async function main(argv: string[]): Promise<number> {
         return `使用技能「${s.name}」：\n\n${body}\n\n${rest2}`.trim();
       },
       fork: async () => {
-        const parentId = session.id;      // reopen 之后就变成新会话了，先记下来
+        const parentId = session.id;      // const parentId = session.id;      // capture it: reopening switches to the new session
         const newId = await session.forkAt();
         await reopen(newId);
         return `已从此处分叉：${newId}（父 ${parentId}）`;
@@ -452,6 +452,14 @@ export async function main(argv: string[]): Promise<number> {
         const newId = await session.forkAt();
         await reopen(newId);
         return `已复制为新会话 ${newId}（来自 ${parentId}）`;
+      },
+      btw: async (question: string) => {
+        try {
+          const answer = await session.sideQuestion(question);
+          return answer || '（没有回答）';
+        } catch (e) {
+          return `旁问失败：${(e as Error).message.slice(0, 200)}`;
+        }
       },
       tree: async () => {
         const rows = homeMod.sessionSummaries(projHome);
@@ -544,9 +552,9 @@ export async function main(argv: string[]): Promise<number> {
       signal: AbortSignal,
       onTool?: (name: string, args?: string) => void,
     ) => {
-      // `@path` 提及：把文件内容带进第一条消息（照 pi 的语义），并记进事件
+      // `@path` mentions: file content rides along with the prompt (pi semantics) and is recorded in events
       const { expandMentions } = await import('./harness/mentions.ts');
-      // 与 read 工具同一份 Photon processor：按当前模型的限制缩放
+      // Same Photon processor as the read tool, scaled to the current model's limits
       const mention = await expandMentions(text, cwd, undefined, async (bytes, mimeType) => {
         const { imageLimits } = await import('@earendil-works/pi-durable/tools');
         const { createNodePhotonImages } = await import('@earendil-works/pi-durable/images/node');
@@ -565,7 +573,7 @@ export async function main(argv: string[]): Promise<number> {
         onProgress(`\n[图片] 已带上 ${mention.images.length} 张：${mention.images.map((i) => i.path).join('、')}\n`);
       }
       const images = [...mention.images, ...pastedImages];
-      pastedImages = [];   // 只跟一条消息走
+      pastedImages = [];   // pastedImages = [];   // attached to one message only
       const r = await session.ask(mention.text, {
         files: mention.files,
         images,
@@ -574,7 +582,7 @@ export async function main(argv: string[]): Promise<number> {
           if (p.kind === 'text') onProgress(p.text);
           else if (p.kind === 'tool') onTool?.(p.name, (p as any).args);
         },
-        // 记忆只在开场召回一次；且**未初始化的项目不召回**（spec/memory.md §2.1）
+        // Memory is recalled once, at session start, and **never for uninitialized projects** (spec/memory.md §2.1)
         memory: first && initialized ? memory : undefined,
       });
       first = false;
@@ -583,7 +591,7 @@ export async function main(argv: string[]): Promise<number> {
     const initialized = (await import('node:fs')).existsSync((await import('node:path')).join(cwd, 'AGENTS.md'));
     const trustMod = await import('./harness/trust.ts');
     const trust = trustMod.resolveTrust(cwd, { approve: rest.includes('--approve'), noApprove: rest.includes('--no-approve'), home: homeMod.baseDir() });
-    // 有界面时交给 TUI 里的选择框问；无界面时才打这行字
+    // With a UI the TUI asks; without one, print this line
     if (trust.hasProtected && !trust.granted && rest.includes('--plain')) {
       process.stderr.write(`这个目录有 ${trust.protectedPaths.length} 处可执行资源，未信任，已跳过（--approve 或 /trust 可授权）\n`);
     }
@@ -596,11 +604,11 @@ export async function main(argv: string[]): Promise<number> {
     templates = loadTemplates(cwd, { home: homeMod.baseDir(), allowProject: trust.granted });
     const title = `MYOS · ${cwd.split('/').pop()} · ${tier}(${ref.model})`;
     const hints = initialized ? [] : ['输入 /init 生成项目说明（AGENTS.md）。'];
-    // 启动时问一次，而不是让人记一条命令（Claude Code / pi 都这么做）。
-    // 无界面时（--plain、管道）不问，直接不加载——和 pi 的 -p 一致。
+    // Ask once at startup instead of making the user memorize a command (Claude Code and pi both do this).
+    // Non-interactive runs (--plain, pipes) never ask; they simply do not load, matching pi -p.
     const trustPrompt = trust.hasProtected && trust.source === 'default' && !rest.includes('--plain')
       ? {
-          // 显示成相对路径：绝对路径太长会被终端折行，看不出是哪一处
+          // Show relative paths: a long absolute path wraps and hides which entry it is
           paths: trust.protectedPaths.map((p) => (p.startsWith(cwd + '/') ? p.slice(cwd.length + 1) : p)),
           choose: async (choice: 'once' | 'always' | 'deny') => {
             if (choice === 'deny') return '这次不加载项目级的 skills 与扩展';
@@ -620,10 +628,10 @@ export async function main(argv: string[]): Promise<number> {
       const { startPlain } = await import('./tui/plain.ts');
       await startPlain({
         title, home: projHome, ask: askFn, ctx: sessionCtx,
-        // /exit 走 process.exit：提示必须在退出之前打，否则永远看不到
+        // /exit calls process.exit: the hint must print before exiting or it is never seen
         onExit: async () => { resumeHint(); await session.close(); },
       });
-      resumeHint();   // 输入流结束（管道）时也提示一次
+      resumeHint();   // resumeHint();   // also hint when the input stream ends (pipes)
       return 0;
     }
 
@@ -637,7 +645,7 @@ export async function main(argv: string[]): Promise<number> {
         loadHistory: () => session.history(12),
         onSessionSwitched: (fn: () => void) => { onSessionSwitched = fn; },
         onImage: (bytes: Uint8Array) => {
-          // 剪贴板给的是原始字节，按 PNG 魔数判断类型（mac 剪贴板常见就是 PNG）
+          // The clipboard yields raw bytes; detect PNG by its magic number (the usual format on macOS)
           const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
           pastedImages.push({
             path: '<clipboard>',
@@ -647,7 +655,7 @@ export async function main(argv: string[]): Promise<number> {
         },
         listModels: async () =>
           profileMod.listModelNames(profile)
-            .filter((x) => x.kind !== 'role')   // judge 不是聊天模型
+            .filter((x) => x.kind !== 'role')   // .filter((x) => x.kind !== 'role')   // the judge is not a chat model
             .map((x) => ({
               id: x.name,
               name: x.name,
@@ -655,7 +663,7 @@ export async function main(argv: string[]): Promise<number> {
             })),
         listSessions: async () => {
           const now = Date.now();
-          // 摘要从事件流算（首句话 + 最后活动），不新增状态
+          // Summaries come from the event stream (first prompt plus last activity); no new state
           return homeMod.sessionSummaries(projHome).map((s) => {
             const mins = Math.round((now - s.lastUsedAt) / 60000);
             const when = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : mins < 1440 ? `${Math.round(mins / 60)} 小时前` : `${Math.round(mins / 1440)} 天前`;
@@ -671,7 +679,7 @@ export async function main(argv: string[]): Promise<number> {
           const active = model && models.getModel(model.provider, model.modelId);
           const stats = await session.stats();
           const label = modelLabel(profile, model) ?? 'no-model';
-          // 右侧照 pi：provider 在需要时前置，reasoning 模型带档位
+          // Right side mirrors pi: provider prefix when needed, thinking level for reasoning models
           const right = active?.reasoning ? `${label} • ${thinkingLevel === 'off' ? 'thinking off' : thinkingLevel}` : label;
           return { model: right, thinking: thinkingLevel, session: session.id, usage: { ...stats } };
         },
@@ -679,12 +687,12 @@ export async function main(argv: string[]): Promise<number> {
         onExit: async () => { resumeHint(); await session.close(); },
       });
     } catch (e) {
-      // 没有 TTY（管道、CI）时 TUI 起不来，别装作成功
+      // Without a TTY (pipes, CI) the TUI cannot start; never pretend it did
       process.stderr.write(`TUI 启动失败：${(e as Error).message}\n没有终端时用：myos --plain\n`);
       return 3;
     }
-    // TUI 自己负责退出（内部调 process.exit）。
-    // 这里必须挂住：否则 main 返回 0 → process.exit(0) 会把刚起来的界面立刻杀掉。
+    // The TUI owns exiting (it calls process.exit itself).
+    // This must hang: returning 0 from main lets process.exit(0) kill the UI right after it starts.
     return await new Promise<number>(() => {});
   }
 
@@ -692,7 +700,7 @@ export async function main(argv: string[]): Promise<number> {
   return 2;
 }
 
-// 通过 npm link 调用时，argv[1] 是软链路径、import.meta.url 是真路径，直接比会不相等 → 什么都不执行
+// Under npm link, argv[1] is the symlink and import.meta.url the real path; comparing them directly is never equal and nothing runs
 function isEntrypoint(): boolean {
   const arg = process.argv[1];
   if (!arg) return false;

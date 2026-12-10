@@ -1,10 +1,10 @@
 /**
- * 交互式 TUI（`myos` 不带参数进这里）。
+ * Interactive TUI (`myos` with no arguments lands here).
  *
- * 为什么必须有：`myos chat "<一句话>"` 每次都重起进程、重新召回记忆，日常用会烦；
- * 而没有 TUI，覆盖率永远上不去——替代 Orca 的第一步是「愿意在里面待着」。
+ * Why it must exist: `myos chat` restarts the process and recalls memory on every message, which wears thin;
+ * and without a TUI adoption stays at zero — the first step to replacing Orca is wanting to stay inside it.
  *
- * 用 pi-tui（pi 自己的界面库），不自研渲染。
+ * Built on pi-tui (pi's own UI library); no custom renderer.
  */
 import { CombinedAutocompleteProvider, Container, Editor, Loader, Markdown, ProcessTerminal, ScrollView, SelectList, Text, TuiAltScreen, TuiMainScreen, VStack, matchesKey } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
@@ -14,39 +14,39 @@ import { addNote } from '../harness/feedback.ts';
 import { editorTheme, markdownTheme, piThemes, dim, cyan, yellow, red } from './theme.ts';
 
 export interface ChatTuiOptions {
-  /** 状态行显示用：当前目录（可省略） */
+  /** Footer display: current directory (optional) */
   cwd?: string;
-  /** 当前会话 id（显示在状态行，与退出时打印的 --resume 对应） */
+  /** Current session id shown in the footer, matching the --resume printed on exit */
   sessionId?: string;
-  /** 已提交的对话，进界面时先回放（resume 后要能看见之前聊了什么） */
+  /** Committed conversation, replayed on entry so a resumed session shows what came before */
   loadHistory?: () => Promise<{ role: 'user' | 'assistant'; text: string }[]>;
-  /** 会话列表（供 /resume 选择；不带参数时用） */
+  /** Session list for the /resume picker (used when no argument is given) */
   listSessions?: () => Promise<{ id: string; label: string }[]>;
-  /** 可选模型（供 /model 选择；不带参数时用） */
+  /** Selectable models for the /model picker (used when no argument is given) */
   listModels?: () => Promise<{ id: string; name: string; description?: string }[]>;
-  /** 切了会话（/new、/resume、/reload）后调用，用来清屏 + 回放新历史 + 刷新状态行 */
+  /** Called after a session switch (/new, /resume, /reload) to replay history and refresh the footer */
   onSessionSwitched?: (fn: () => void) => void;
-  /** 初始状态行里的模型与档位 */
+  /** Model and thinking level the footer starts with */
   modelLabel?: string;
   thinkingLabel?: string;
-  /** 每轮结束后重新取一次，footer 据此刷新（用量、成本、上下文占用） */
+  /** Refetched after each turn so the footer can show usage, cost and context fill */
   status?: () => Promise<{ model?: string; thinking?: string; session?: string; usage?: import('./footer.ts').FooterUsage }>;
-  /** 当前 git 分支（footer 第一行照 pi 显示） */
+  /** Current git branch (footer line 1, as pi shows it) */
   branch?: string;
-  /** 启动提示（未初始化、信任未授予等），进界面后显示，避免建屏时被清掉 */
+  /** Startup hints (uninitialized project, trust not granted) rendered inside the UI, so building the screen does not wipe them */
   hints?: string[];
   /**
-   * 项目信任询问。有受保护资源、且还没保存过决定时才传。
-   * 为什么要问：`.claude/skills`、`.myos/extensions` 会指挥模型或执行代码，
-   * 进一个不可信仓库就自动加载它们，等于让别人的仓库改你的 agent。
+   * Project trust prompt. Passed only when protected resources exist and no decision is saved.
+   * Why ask: `.claude/skills` and `.myos/extensions` steer the model or execute code,
+   * so loading them automatically in an untrusted repo lets someone else's repo change your agent.
    */
   trust?: {
     paths: string[];
-    /** 用户选完：返回一行结果给人看；'remember' 时调用方负责写 trust.json */
+    /** After the user chooses: returns one line to show. On 'memory' the caller writes trust.json */
     choose: (choice: 'once' | 'always' | 'deny') => Promise<string>;
   };
   title: string;
-  /** 判断写到哪个项目 home */
+  /** Project home that judgements are written to */
   home: string;
   ctx?: {
     newSession: () => Promise<string>;
@@ -56,7 +56,7 @@ export interface ChatTuiOptions {
     trust: () => Promise<string>;
     reload: () => Promise<string>;
   };
-  /** 处理一句话，返回最终答案；onProgress 用于增量输出 */
+  /** Handle one message and return the final answer; onProgress streams deltas */
   ask: (
     text: string,
     onProgress: (delta: string) => void,
@@ -67,12 +67,12 @@ export interface ChatTuiOptions {
 }
 
 export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
-  // 主题优先用 pi 的（路 B）：颜色与代码块样式和他们一致，不自己调
+  // Prefer pi's themes (path B): identical colors and code styling, nothing hand-tuned
   const themes = await piThemes();
   const mdTheme = themes?.markdown ?? markdownTheme;
   const listTheme = themes?.selectList ?? { selectedPrefix: cyan, selectedText: (s: string) => s, description: dim, scrollInfo: dim, noMatch: dim };
-  // 全屏（alt screen）才有滚动：转录区进 ScrollView，PageUp/PageDown 翻。
-  // 没有真实终端（管道、测试）时退回主屏模式，否则连启动都不该失败。
+  // Only fullscreen (alt screen) scrolls: the transcript goes into a ScrollView driven by PageUp/PageDown.
+  // Without a real terminal (pipes, tests) fall back to the main screen; startup must not fail.
   const terminal = new ProcessTerminal();
   let tui: TuiAltScreen | TuiMainScreen;
   const fullscreen = () => {
@@ -83,35 +83,35 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   const out = new Container();
   const editor = new Editor(tui, editorTheme as any, { paddingX: 1 });
 
-  // 布局照 pi 的 chat-viewport：转录区是 ScrollView（可翻），底部 dock 固定放 editor + footer
+  // Layout mirrors pi's chat-viewport: a scrollable transcript above a fixed dock holding editor + footer
   const footer = new Footer(dim);
   out.addChild(new Text(cyan(opt.title)));
   out.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断 · /exit 退出'), 1, 0));
   for (const h of opt.hints ?? []) out.addChild(new Text(yellow(h), 1, 0));
 
   if (alt) {
-    // 照 pi 的 chat-viewport：转录区可滚，底部 dock 固定（editor + footer）
+    // As in pi's chat-viewport: scrollable transcript, fixed dock (editor + footer)
     const transcript = new ScrollView(out, { follow: 'end', primary: true, overscroll: 'chain', scrollbar: 'auto' });
     const dock = new VStack([
       { component: editor, shrink: 1, minSize: 3 },
       { component: footer, shrink: 1, minSize: 0 },
     ]);
-    // alt screen 不用 addChild：它要的是 layoutRoot（pi 的 fullscreenLayoutRoot 也是这么挂的）
+    // The alt screen does not use addChild: it wants a layoutRoot (pi mounts fullscreenLayoutRoot the same way)
     alt.setLayoutRoot(new VStack([
       { component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
       { component: dock, basis: 'auto', grow: 0, shrink: 1, minSize: 1 },
     ]));
   } else {
-    // 主屏模式没有滚动布局引擎：ScrollView 在这里高度恒 0，只能普通堆叠
+    // The main screen has no scroll layout engine: a ScrollView gets height 0 there, so stack plainly
     tui.addChild(out);
     tui.addChild(editor);
     tui.addChild(footer);
   }
   tui.setFocus(editor);
 
-  // 补全用 pi-tui 的 CombinedAutocompleteProvider：斜杠命令 + @文件路径一起补，
-  // 自写的 SlashAutocomplete 只能补命令（见 docs/plan/pi-scan.md）
-  // 文件补全依赖 `fd`（pi 的设计：没有 fd 就只补命令），探测一次
+  // Completion uses pi-tui's CombinedAutocompleteProvider: slash commands and @file paths together;
+  // the hand-written SlashAutocomplete only completed commands (see docs/plan/pi-scan.md)
+  // File completion needs `fd` (pi's design: without it only commands complete); probed once
   editor.setAutocompleteProvider(new CombinedAutocompleteProvider(SLASH_COMMANDS, opt.absCwd ?? process.cwd(), findFd()));
 
   let busy = false;
@@ -123,12 +123,12 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
     process.exit(0);
   };
 
-  /** `/resume` 不带参数时给一个可选列表（pi / Claude Code 都是选的，不是背哈希） */
+  /** `/resume` with no argument opens a picker (pi and Claude Code let you choose, not memorize hashes) */
   const pickSession = async (query?: string) => {
     if (query) return (await opt.ctx?.resume(query)) ?? '不支持';
     const sessions = (await opt.listSessions?.()) ?? [];
     if (!sessions.length) return '还没有会话';
-    // 与 pi 一致：总给选择器（哪怕只有一个），这样行为可预期，也让"能搜"一直可见
+    // Same as pi: always show the picker, even for one entry; predictable and keeps search discoverable
 
     return new Promise<string>((resolve) => {
       const list = new SelectList(
@@ -142,12 +142,12 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
       tui.setFocus(list);
       tui.requestRender();
 
-      // 打字即筛选：pi 的会话选择器也能搜，只能方向键挪是没法用的
+      // Type to filter: pi's session picker searches too; arrow-key-only is unusable
       let query = '';
       const onType = (data: string): any => {
         if (matchesKey(data, 'ctrl+c')) return undefined;
-        if (data === '\r' || data === '\n') return undefined; // 交给 SelectList
-        if (data === '\x1b') return undefined;                 // Esc 交给 onCancel
+        if (data === '\r' || data === '\n') return undefined; // if (data === '\r' || data === '\n') return undefined; // let SelectList handle it
+        if (data === '\x1b') return undefined;                 // if (data === '\x1b') return undefined;                 // Esc goes to onCancel
         if (data === '\x7f') { query = query.slice(0, -1); }
         else if (/^[\x20-\x7e\u4e00-\u9fff]+$/.test(data)) { query += data; }
         else return undefined;
@@ -159,7 +159,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
       const offType = tui.addInputListener(onType);
 
       const done = async (id?: string) => {
-        offType();          // 不摘掉的话，取消之后输入的字符会继续被这个筛选器吃掉
+        offType();          // offType();          // without this, typing after a cancel keeps feeding the filter
         out.removeChild(list);
         out.removeChild(hint);
         tui.setFocus(editor);
@@ -172,7 +172,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
     });
   };
 
-  /** `/model` 选择器：列表 + 打字筛选（pi 的 /model 也是选的） */
+  /** `/model` picker: list plus type-to-filter (pi's /model is a picker too) */
   const pickModel = async (name?: string) => {
     if (name) return (await opt.ctx?.model(name)) ?? '不支持';
     const models = (await opt.listModels?.()) ?? [];
@@ -231,7 +231,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
     out.addChild(live);
     const loader = new Loader(tui, dim, dim, '思考中…');
     out.addChild(loader);
-    // 显示已等待秒数：没有它，界面「思考中」和「已经死了」看起来一样
+    // Show elapsed seconds: without it, "thinking" and "hung" look identical
     const startedAt = Date.now();
     const tick = setInterval(() => {
       loader.setMessage(`思考中… ${Math.round((Date.now() - startedAt) / 1000)}s（Ctrl-C 可中断）`);
@@ -245,11 +245,11 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         live.setText(acc);
         tui.requestRender();
       }, ctl.signal, (name, args) => {
-        // 工具调用要看得见：pi 在对话流里直接显示，否则用户不知道它在干什么
+        // Tool calls must be visible: pi renders them inline, otherwise the user cannot tell what is happening
         out.addChild(new Text(dim(toolLine(name, args)), 1, 0));
         tui.requestRender();
       });
-      // Watch 更新可能落后于最终回复。
+      // Watch updates may lag behind the final answer.
       if (r.text && r.text !== acc) live.setText(r.text);
       if (r.note) out.addChild(new Text(dim(r.note)));
     } finally {
@@ -264,8 +264,8 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   editor.onSubmit = async (raw: string) => {
     const text = String(raw ?? '').trim();
     if (!text) return;
-    // Editor 在调用 onSubmit 之前就把自己清空了：忙时必须把内容放回去，
-    // 否则用户敲的东西直接消失（实测 /reload 期间提交 /thinking off 就丢过一次）
+    // The Editor clears itself before calling onSubmit: while busy the text must go back,
+    // otherwise the user's typing vanishes (measured once: /thinking off submitted during /reload)
     if (busy) {
       editor.setText?.(text);
       out.addChild(new Text(dim('（还在忙上一条：内容已放回输入框，稍后回车再发）')));
@@ -293,6 +293,16 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         fork: async () => show(await opt.ctx?.fork()),
         clone: async () => show(await opt.ctx?.clone()),
         tree: async () => show(await opt.ctx?.tree()),
+        btw: async (q) => {
+          // Side questions use an overlay: answers never enter the transcript and vanish on close (as in Claude Code /btw)
+          const body = await opt.ctx?.btw(q) ?? '不支持';
+          const box = new Text(
+            `${yellow('旁问')}${dim('（不写入历史，按任意键关闭）')}\n\n${body}\n`,
+            1, 1,
+          );
+          const handle = (tui as any).showOverlay?.(box, { anchor: 'center', width: '80%' } as any);
+          const off = tui.addInputListener(() => { off(); handle?.hide?.(); tui.setFocus(editor); tui.requestRender(); return { consume: true }; });
+        },
         name: async (n) => show(await opt.ctx?.name(n)),
         session: async () => show(await opt.ctx?.session()),
         settings: async () => show(await opt.ctx?.settings()),
@@ -318,7 +328,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   };
 
   tui.addInputListener((data: string) => {
-    // Ctrl+V：贴图（pi 的 app.clipboard.pasteImage）。剪贴板没有图就当普通按键放过去
+    // Ctrl+V pastes an image (pi's app.clipboard.pasteImage); with no image the key passes through
     if (matchesKey(data, 'ctrl+v')) {
       void (async () => {
         const { getNativeClipboard } = await import('@earendil-works/pi-tui');
@@ -355,18 +365,18 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
     tui.requestRender();
   };
 
-  // resume 回来先回放之前的对话：否则界面一片空白，人以为上下文丢了
+  // Replay the previous conversation on resume; a blank screen reads as lost context
   void replayHistory();
-  // 切了会话（/new、/resume）之后重新回放
+  // Replay again after a session switch (/new, /resume)
   opt.onSessionSwitched?.(() => { void replayHistory(); void refreshStatus(); });
 
   out.addChild(new Text(dim('（会话已就绪）')));
-  // resume 回来的会话档位可能和 profile 默认值不同，启动即刷新一次
+  // A resumed session may carry a different thinking level than the profile default: refresh at startup
   void refreshStatus();
 
   if (opt.trust) void askTrust(opt.trust);
 
-  /** 启动即问一次；默认选中「不加载」，与 Claude Code / pi 一致 */
+  /** Asked once at startup, defaulting to "do not load", matching Claude Code and pi */
   async function askTrust(trust: NonNullable<ChatTuiOptions['trust']>) {
     const list = new SelectList(
       [
@@ -394,7 +404,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
       tui.requestRender();
     };
     list.onSelect = (item) => { void finish(item.value as 'once' | 'always' | 'deny'); };
-    // Esc = 不加载（保守默认）
+    // Esc means do not load (the conservative default)
     list.onCancel = () => { void finish('deny'); };
   }
 }

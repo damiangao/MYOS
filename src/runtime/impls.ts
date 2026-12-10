@@ -1,10 +1,10 @@
-/** 节点实现注册表。L03 只需要 fake impl —— 证明调度正确，不证明模型能力。 */
+/** Node implementation registry. L03 only needs fake impls: they prove scheduling, not model ability. */
 export interface ImplContext {
   state: Record<string, unknown>;
   with: Record<string, unknown>;
-  /** 节点声明的档位（strong|weak|local）；未声明时用 recipe.harness.tier */
+  /** Tier declared by the node (strong|weak|local); falls back to recipe.harness.tier */
   tier?: string;
-  /** 运行时上下文：模型集合、profile、home、cwd（agent 类 impl 需要） */
+  /** Runtime context: models, profile, home, cwd (needed by agent-like impls) */
   ctx?: unknown;
 }
 export interface Impl {
@@ -22,7 +22,7 @@ export function get(uses: string): Impl | undefined {
   return registry.get(uses);
 }
 
-// --- L03 的 fake impls ---
+// --- L03 fake impls ---
 register({ name: 'test.echo', version: 1, async run({ with: w }) { return { out: String(w.value ?? '') }; } });
 register({ name: 'test.upper', version: 1, async run({ with: w }) { return { out: String(w.value ?? '').toUpperCase() }; } });
 register({ name: 'test.fail', version: 1, async run() { throw new Error('故意失败'); } });

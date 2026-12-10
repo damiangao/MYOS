@@ -1,4 +1,4 @@
-// 图片缩放走 pi-durable 的 Photon 实现（不是我们写的）
+// Image scaling uses pi-durable's Photon implementation, not ours
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { deflateSync } from 'node:zlib';

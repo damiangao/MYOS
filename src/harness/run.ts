@@ -1,4 +1,4 @@
-/** 一次性运行：开 → 问 → 关。TUI 用 openSession 直接复用长驻会话。 */
+/** One-shot run: open, ask, close. The TUI reuses a long-lived session via openSession. */
 import { randomUUID } from 'node:crypto';
 import { openSession, type AskOptions } from './session.ts';
 import type { Progress } from './stream.ts';
@@ -21,7 +21,7 @@ export interface HarnessRunOptions {
   memory?: MemoryProvider;
   signal?: AbortSignal;
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
-  /** 项目信任覆盖（等同 --approve） */
+  /** Project trust override (same as --approve) */
   approve?: boolean;
 }
 
@@ -37,11 +37,11 @@ export interface HarnessRunResult {
 export async function runInHarness(o: HarnessRunOptions): Promise<HarnessRunResult> {
   const s = await openSession({
     home: o.home, cwd: o.cwd, model: o.model, models: o.models,
-    // 每次一次性运行一个独立的库：
-    // - 共用 TUI 当前会话 → recipe 输出混进聊天历史（review #7）
-    // - 共用一个 'runs' 库 → 所有 `myos chat` / recipe 节点串成一条无限增长的对话，
-    //   上一次运行的内容会泄漏进下一次（实测第二次 chat 记得第一次的数字）
-    // 与 `pi -p` 一致：一次性运行就是一个新会话。转写保留在盘上，供以后做轨迹。
+    // Every one-shot run gets its own store:
+    // - sharing the TUI session mixes recipe output into chat history (review #7)
+    // - sharing one 'runs' store chains every `myos chat` and recipe node into an ever-growing conversation,
+    // leaking one run into the next (measured: a second chat remembered the first one's number)
+    // Same as `pi -p`: a one-shot run is a new session. Transcripts stay on disk for later trajectories.
     id: `run-${randomUUID().slice(0, 8)}`,
     instructions: o.instructions, policy: o.policy, compaction: o.compaction, approve: o.approve,
     thinkingLevel: o.thinkingLevel,

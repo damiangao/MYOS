@@ -1,4 +1,4 @@
-// 单元断言：profile 的 tier/judge 约束是机械检查，不靠人记
+// Unit assertion: profile tier/judge constraints are checked mechanically, not remembered
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ test('默认 profile 通过校验', () => {
 
 test('judge 与 strong 同族时拒绝', () => {
   const p = base();
-  // strong 是 gpt 系；把 judge 换成 gpt 系即同族
+  // strong is a gpt model; switching the judge to a gpt model makes them the same family
   p.judge = { provider: 'nexus-codex', model: 'gpt-6.2-sol' };
   const problems = validateProfile(p);
   assert.ok(problems.some((x) => x.code === 'judge-family'), JSON.stringify(problems));

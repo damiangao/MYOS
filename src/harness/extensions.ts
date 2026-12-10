@@ -1,19 +1,19 @@
 /**
- * 扩展点：让 agent 能给 MYOS 自己加工具（对照 pi 的 extensions）。
+ * Extension point: let the agent add tools to MYOS itself (mirrors pi's extensions).
  *
- * 这是「MYOS 能自己开发自己」的最小实现：目录里放一个模块，导出工具，`/reload` 生效。
+ * The smallest implementation of "MYOS develops itself": drop a module in a directory, export tools, `/reload`.
  *
- * 目录（用户级优先加载，项目级覆盖同名）：
+ * Directories (user-level first, project-level may override by name):
  *   ~/.myos/extensions/*.{ts,js,mjs}
- *   <项目>/.myos/extensions/*.{ts,js,mjs}
+ *   <project>/.myos/extensions/*.{ts,js,mjs}
  *
- * 模块形状：
+ * Module shape:
  *   export const extension = { name: 'my-ext', tools: [defineTool({...})] }
- *   或 export default { name, tools }
+ *   or export default { name, tools }
  *
- * 两条硬规则：
- * 1. **一个扩展加载失败不影响其它扩展**，也不影响会话——错误收集起来给人看。
- * 2. 扩展是代码，属于「项目信任」范围（未信任的项目级扩展不加载）。
+ * Two hard rules:
+ * 1. **A failing extension affects neither other extensions nor the session** — errors are collected for the human.
+ * 2. Extensions are code: they fall under project trust (untrusted project-level extensions are not loaded).
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -55,7 +55,7 @@ export async function loadExtensions(
     for (const f of readdirSync(dir).filter(isModuleFile).sort()) {
       const path = join(dir, f);
       try {
-        // 加 mtime 参数穿透 ESM 缓存，否则 /reload 拿到的还是旧模块
+        // Add mtime to bypass the ESM cache; otherwise /reload keeps the old module
         const bust = statSync(path).mtimeMs;
         const mod: any = await import(`${pathToFileURL(path).href}?v=${bust}`);
         const ext = mod.extension ?? mod.default ?? mod;
@@ -70,7 +70,7 @@ export async function loadExtensions(
   return { loaded, errors };
 }
 
-/** 扩展目录（给 agent 写代码用，也用于 doctor 提示） */
+/** Extension directory (for the agent to write code into, and for doctor hints) */
 export function extensionDir(cwd: string, scope: 'user' | 'project' = 'project'): string {
   return scope === 'user' ? join(homedir(), '.myos', 'extensions') : resolve(cwd, '.myos', 'extensions');
 }

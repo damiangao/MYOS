@@ -1,10 +1,10 @@
 /**
- * 记忆召回（spec/memory.md）。
+ * Memory recall (spec/memory.md).
  *
- * 三条硬规则：
- * 1. 只进「首条 user 消息前缀」，不进系统提示——动态内容会毁掉 prompt cache。
- * 2. 有预算上限，超了截断且必须记录（不许静默截断）。
- * 3. 评测一律禁用（否则两条臂输入不同，分数不可比）。
+ * Three hard rules:
+ * 1. Only in the first user message prefix, never in the system prompt — dynamic content breaks the prompt cache.
+ * 2. Budgeted: truncation is allowed but must be recorded (never silent).
+ * 3. Always disabled for evaluation (otherwise the two arms receive different inputs).
  */
 import { execFile } from 'node:child_process';
 
@@ -25,13 +25,13 @@ export const BUDGET = {
   maxEntries: 5,
   maxChars: 4000,
   maxEntryChars: 1200,
-  /** 相关性门槛：低于它就不算召回。空项目里没有相关记忆时，宁可什么都不给。 */
+  /** Relevance floor: below it this is not a recall. With nothing relevant, nothing beats something wrong. */
   minScore: 0.35,
 };
 
 const EMPTY = (error?: string): MemoryRecall => ({ entries: [], chars: 0, truncated: false, error });
 
-/** `ov find` 的人读输出解析：脆弱，等上游给 --json 就换 */
+/** Parse `ov find` human output: fragile, replace once upstream offers --json */
 export function parseOvFind(out: string): MemoryEntry[] {
   const entries: MemoryEntry[] = [];
   const blocks = out.split(/\n(?=\d+\.\s)/);
@@ -64,7 +64,7 @@ export function clip(entries: MemoryEntry[]): MemoryRecall {
 
 export class OpenVikingMemory implements MemoryProvider {
   readonly name = 'openviking';
-  // 注意：Node 的类型剥离不支持构造函数参数属性（`private readonly x`），必须显式声明字段
+  // Note: Node type stripping rejects constructor parameter properties (`private readonly x`); declare fields explicitly.
   private readonly bin: string;
   constructor(bin = 'ov') { this.bin = bin; }
 
@@ -73,7 +73,7 @@ export class OpenVikingMemory implements MemoryProvider {
       execFile(this.bin, ['find', '-n', String(limit), '--context-type', 'memory', '-t', String(BUDGET.minScore), query], { timeout: timeoutMs, maxBuffer: 1 << 20 },
         (err, stdout) => {
           if (err) return resolve(EMPTY(err.message.slice(0, 200)));
-          // 再过一道门槛：命令行阈值之外，客户端也过滤一次（防止后端忽略 -t）
+          // Filter again on the client: some backends ignore the CLI threshold
           const entries = parseOvFind(stdout).filter((e) => e.score >= BUDGET.minScore);
           if (!entries.length) return resolve(EMPTY('no relevant results'));
           resolve(clip(entries));
@@ -82,7 +82,7 @@ export class OpenVikingMemory implements MemoryProvider {
   }
 }
 
-/** 评测用：什么都不召回，但保留接口形状 */
+/** For evaluation: recall nothing, keep the interface shape */
 export const NoMemory: MemoryProvider = { name: 'none', async recall() { return EMPTY(); } };
 
 export function renderRecall(r: MemoryRecall): string {

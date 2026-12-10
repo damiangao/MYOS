@@ -1,4 +1,4 @@
-// 单元断言：配对比较与三值判定（判别力不足时不许给方向）
+// Unit assertion: paired comparison and the three-valued verdict (no direction when power is lacking)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { compare, binomialTwoSided } from '../../src/eval/compare.ts';
@@ -44,7 +44,7 @@ test('n 够且零方差 → 可判 better', () => {
 });
 
 test('二值：McNemar 只看不一致对', () => {
-  // 20 个 case，base 全过；head 里 10 个翻成不过
+  // 20 cases, base passes all, head flips 10 to fail
   const base = mk(Array(20).fill(1), Array(20).fill(true));
   const passed = Array(20).fill(true).map((_, i) => i >= 10);
   const head = mk(Array(20).fill(0.5), passed);
@@ -57,7 +57,7 @@ test('二值：McNemar 只看不一致对', () => {
 
 test('二项精确检验的边界', () => {
   assert.equal(binomialTwoSided(0, 0), 1);
-  assert.ok(Math.abs(binomialTwoSided(5, 10) - 1) < 1e-9);  // 完全对称 → p=1
+  assert.ok(Math.abs(binomialTwoSided(5, 10) - 1) < 1e-9);  // fully symmetric -> p=1
   assert.ok(binomialTwoSided(0, 10) < 0.01);
 });
 

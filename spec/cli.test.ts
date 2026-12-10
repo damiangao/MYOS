@@ -1,4 +1,4 @@
-// assert: myos --version 打印形如 0.1.0 的版本号，且 200ms 内返回
+// assert: myos --version prints a 0.1.0-style version within 200ms
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync } from 'node:child_process';

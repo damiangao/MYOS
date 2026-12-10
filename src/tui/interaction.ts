@@ -1,18 +1,18 @@
 /**
- * TUI 的交互习惯对齐（2026-12-09）。
+ * TUI interaction habits, aligned with existing harnesses (2026-12-09).
  *
- * 为什么单独一个文件：功能对标只说明「能做」，手感对标决定「愿不愿意用」。
- * 这里的每一项都照 pi / Claude Code 的既有约定，不自创：
- *   - `Editor` 自带上下方向键翻历史，只要提交后 `addToHistory`
- *   - `Editor` 自带 shift+enter / ctrl+j 换行、tab 补全，只要给它 autocompleteProvider
- *   - 工具调用要**看得见**（pi 在对话流里直接渲染工具名与关键参数）
- *   - 底部要有状态行（模型 / 档位 / 目录），否则用户不知道自己在跟谁说话
+ * Why its own file: feature parity proves "it can"; habit parity decides "will anyone use it".
+ * Every item follows pi's and Claude Code's conventions; nothing invented:
+ * - `Editor` already browses history with the arrow keys once submissions call `addToHistory`
+ * - `Editor` already does shift+enter / ctrl+j newlines and tab completion once given an autocompleteProvider
+ * - Tool calls must be **visible** (pi renders the tool name and key arguments inline)
+ * - A footer must show model, thinking level and directory, or the user cannot tell who they are talking to
  */
 import { statSync } from 'node:fs';
 import type { AutocompleteItem, AutocompleteProvider, SlashCommand } from '@earendil-works/pi-tui';
 import { HELP } from './commands.ts';
 
-/** 斜杠命令清单：名字 + 一句说明 + 参数提示。与 `HELP` 同源，避免两处维护。 */
+/** Slash command list: name, one-line description, argument hint. Shares its source with `HELP` to avoid double maintenance. */
 export const SLASH_COMMANDS: SlashCommand[] = [
   { name: 'init', description: '读仓库并写 AGENTS.md' },
   { name: 'model', description: '换模型（不带参数列全部）', argumentHint: '[名字|provider/model]' },
@@ -27,10 +27,10 @@ export const SLASH_COMMANDS: SlashCommand[] = [
 ];
 
 /**
- * 只补全斜杠命令的最小 provider。
+ * A minimal provider that only completes slash commands.
  *
- * 为什么不用 `CombinedAutocompleteProvider`：它还会补全文件路径，而 MYOS 的输入框
- * 只发一句话，混进路径建议反而干扰。等真需要文件补全再加。
+ * Why not `CombinedAutocompleteProvider`: it also completes file paths, while MYOS's input
+ * sends a single sentence, so path suggestions only add noise. The combined provider is used now that file completion exists.
  */
 export class SlashAutocomplete implements AutocompleteProvider {
   triggerCharacters = ['/'];
@@ -43,7 +43,7 @@ export class SlashAutocomplete implements AutocompleteProvider {
   async getSuggestions(lines: string[], cursorLine: number, _cursorCol: number): Promise<{ items: AutocompleteItem[]; prefix: string } | null> {
     const line = lines[cursorLine] ?? '';
     if (!line.startsWith('/')) return null;
-    // 已经打了空格就是在写参数，别再弹命令列表
+    // Once a space is typed the user is writing arguments: stop offering the command list
     if (/\s/.test(line)) return null;
     const prefix = line.slice(1).toLowerCase();
     const items = this.commands
@@ -60,8 +60,8 @@ export class SlashAutocomplete implements AutocompleteProvider {
 }
 
 /**
- * 底部状态行：`目录 · 模型 · 档位 · 会话 id`。
- * 会话 id 也放进来：退出时会打印 `myos --resume <id>`，让人当场对得上号。
+ * Footer: `directory | model | thinking level | session id`.
+ * The session id is included so it matches the `myos --resume <id>` printed on exit.
  */
 export function statusLine(parts: { dir: string; model?: string; thinking?: string; session?: string }): string {
   const bits = [
@@ -73,7 +73,7 @@ export function statusLine(parts: { dir: string; model?: string; thinking?: stri
   return bits.join(' · ');
 }
 
-/** 工具调用的一行摘要：名字 + 关键参数，超过宽度就截断（完整内容仍在事件里）。 */
+/** One-line tool summary: name plus key arguments, truncated past the width (the full content stays in events). */
 export function toolLine(name: string, args?: string): string {
   const brief = (args ?? '')
     .replace(/\s+/g, ' ')
@@ -83,8 +83,8 @@ export function toolLine(name: string, args?: string): string {
 }
 
 /**
- * 状态行里的模型名：能对上档位就写 `weak(deepseek-flash)`，对不上就写 `provider/model`。
- * 只写 provider/model 会丢掉"我现在在用哪一档"这个最常问的信息。
+ * Model name in the footer: `weak(deepseek-flash)` when it matches a tier, otherwise `provider/model`.
+ * Showing only provider/model drops the most asked question: which tier am I on.
  */
 export function modelLabel(
   profile: { tiers: Record<string, { provider: string; model: string } | null> },
@@ -100,12 +100,12 @@ export function modelLabel(
   return `${model.provider}/${model.modelId}`;
 }
 
-/** `HELP` 的第一行用作提示，保证两处文案不会分叉 */
+/** `HELP`'s first line is used as the hint so the two texts cannot drift */
 export const HELP_HEADER = HELP.split('\n')[0];
 
 /**
- * 文件补全需要一个 `fd` 可执行文件（pi 的 `CombinedAutocompleteProvider` 就是这么设计的：
- * 有 fdPath 才给建议，没有就返回空）。这里探测一次，找不到就只补命令。
+ * File completion needs an `fd` binary (by design in pi's `CombinedAutocompleteProvider`:
+ * suggestions only with an fdPath, otherwise it returns nothing). Probed once; without it only commands complete.
  */
 export function findFd(): string | undefined {
   for (const bin of ['fd', 'fdfind']) {

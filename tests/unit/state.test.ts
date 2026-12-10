@@ -1,4 +1,4 @@
-// 单元断言：STATE.md 的上限、机器段标记、注入渲染
+// Unit assertion: STATE.md line limit, machine-section markers, injected rendering
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';

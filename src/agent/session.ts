@@ -1,6 +1,6 @@
 /**
- * session：驱动一个外部 AgentDriver，把结果落成 MYOS 事件。
- * 本文件**不认识任何具体 agent**——换 agent 只换 driver（driver.ts）。
+ * session: drive an external AgentDriver and record results as MYOS events.
+ * This file **knows no concrete agent**; switching agents only swaps the driver (driver.ts).
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -55,7 +55,7 @@ export async function runDriver(opt: DriverSessionOptions): Promise<DriverSessio
   });
 
   for (const m of r.events) {
-    if (m.type === 'run.started' || m.type === 'run.finished') continue; // 由 host 统一发
+    if (m.type === 'run.started' || m.type === 'run.finished') continue; // Emitted by the host
     emit(m);
   }
   const driverFinished = r.events.find((e) => e.type === 'run.finished');

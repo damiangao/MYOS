@@ -1,4 +1,4 @@
-/** 引用求值：只支持 ${field} / ${field.path} / ${field ?? fallback}（spec/recipe-format.md §4） */
+/** Reference evaluation: only ${field} / ${field.path} / ${field ?? fallback} (spec/recipe-format.md §4) */
 export type State = Record<string, unknown>;
 
 export function resolveValue(v: unknown, state: State): unknown {
@@ -38,7 +38,7 @@ export function path(expr: string, state: State): unknown {
   return cur;
 }
 
-/** when 求值：只支持 `ref`、`ref == lit`、`ref != lit`（够用即可，不做表达式语言） */
+/** `when` evaluation: only `ref`, `ref == lit`, `ref != lit` (enough; no expression language) */
 export function evalWhen(when: string | undefined, state: State): boolean {
   if (!when) return true;
   const m = /^(.*?)\s*(==|!=)\s*(.*)$/.exec(when);

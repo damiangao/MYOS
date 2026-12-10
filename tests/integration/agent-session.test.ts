@@ -1,5 +1,5 @@
-// mocks: none —— 真实调用 pi 与模型（消耗真实 token）
-// proves: host 能起会话、映射事件流、恰好一条 run.finished、能取到 usage
+// mocks: none - real pi and real model (consumes real tokens)
+// proves: the host starts a session, maps the event stream, emits exactly one run.finished and returns usage
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';

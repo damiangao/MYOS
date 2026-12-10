@@ -1,8 +1,8 @@
 /**
- * 进度可见：把 durable 的 conversation watch 转成 CLI 能用的进度事件。
+ * Progress visibility: turn durable's conversation watch into progress events a CLI can use.
  *
- * 为什么需要：一次 chat 可能跑 30 秒以上，没有进度时终端看起来是卡死的。
- * 数据来源：`pi.live.generation.message`（节流的在途回复）+ `pi.live.tools`（工具轮次）。
+ * Why: one chat turn can take 30s or more; without progress the terminal looks frozen.
+ * Source: `pi.live.generation.message` (throttled in-flight reply) and `pi.live.tools` (tool rounds).
  */
 import type { Context } from '@earendil-works/chord/context';
 
@@ -22,10 +22,10 @@ function textOf(message: any): string {
 }
 
 /**
- * 挂到 conversation 上，把新产生的文本/工具进展推给 onProgress。
- * 返回 stop()。
+ * Attach to a conversation and push new text/tool progress to onProgress.
+ * Returns stop().
  */
-/** 从 pi.live 里挑出新增的工具调用（纯函数，便于单测） */
+/** New tool calls from pi.live (pure, unit-testable) */
 export function newTools(live: any, seen: Set<string>): { name: string; id: string }[] {
   const out: { name: string; id: string }[] = [];
   for (const t of (live?.tools ?? [])) {
@@ -39,7 +39,7 @@ export function newTools(live: any, seen: Set<string>): { name: string; id: stri
   return out;
 }
 
-/** 从 pi.live 里挑出新增的压缩任务（纯函数，便于单测） */
+/** New compaction tasks from pi.live (pure, unit-testable) */
 export function newCompactions(live: any, seen: Set<string>): Progress[] {
   const out: Progress[] = [];
   for (const c of (live?.compactions ?? [])) {
@@ -66,21 +66,21 @@ export async function watchProgress(
     const live = call.value?.docs?.['pi.live'];
     if (!live) return;
 
-    // 在途回复：只输出新增部分
+    // In-flight reply: emit only the newly appended suffix
     const partial = textOf(live.generation?.message);
     if (partial && partial.length > printed.length) {
       onProgress({ kind: 'text', text: partial.slice(printed.length) });
       printed = partial;
     }
     if (live.generation && lastToolCount === 0) {
-      // 新一轮生成开始，重置已打印位置
+      // A new generation started: reset the printed offset
       if (printed && !partial.startsWith(printed)) { printed = ''; }
     }
 
-    // 压缩：pi.live.compactions 里出现新任务就报一次
+    // Compaction: report each new task in pi.live.compactions once
     for (const p of newCompactions(live, seenCompactions)) onProgress(p);
 
-    // 工具轮次：只报新增的调用
+    // Tool rounds: report only new calls
     for (const t of newTools(live, seenTools)) onProgress({ kind: 'tool', name: t.name });
   });
 

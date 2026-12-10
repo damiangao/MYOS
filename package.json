@@ -17,7 +17,8 @@
     "test:integration": "node --test 'tests/integration/*.test.ts'",
     "spec:list": "node scripts/spec-list.mjs",
     "spec:verify": "node scripts/spec-verify.mjs",
-    "check": "node --check src/cli.ts"
+    "check": "node --check src/cli.ts",
+    "check:comments": "node scripts/check-comments-en.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

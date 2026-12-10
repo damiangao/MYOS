@@ -1,6 +1,6 @@
 /**
- * `agent.session@1`：一个 recipe 节点 = 一次 harness 会话。
- * 这是 recipe 与 L2 harness 的接缝：节点只声明 tier，具体模型由 profile 决定。
+ * `agent.session@1`: one recipe node is one harness session.
+ * This is the seam between recipe and the L2 harness: nodes declare a tier, the profile picks the model.
  */
 import { register } from './impls.ts';
 import { runInHarness } from '../harness/run.ts';

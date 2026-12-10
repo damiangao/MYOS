@@ -1,4 +1,4 @@
-// TUI 交互习惯（与 pi 对齐的部分）：命令补全、工具行、状态行
+// TUI habits aligned with pi: command completion, tool lines, footer
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { SlashAutocomplete, statusLine, toolLine, SLASH_COMMANDS } from '../../src/tui/interaction.ts';
@@ -33,7 +33,7 @@ test('状态行包含目录、模型与档位', () => {
   assert.equal(statusLine({ dir: 'x' }), 'x');
 });
 
-// 状态行里的模型名：能对上档位就带上档位，否则退回 provider/model
+// Model name in the footer: include the tier when it matches, otherwise provider/model
 test('modelLabel 优先显示档位', async () => {
   const { modelLabel } = await import('../../src/tui/interaction.ts');
   const profile = { tiers: { weak: { provider: 'deepseek', model: 'deepseek-flash' }, strong: { provider: 'nexus-codex', model: 'gpt-6.2-sol' }, local: null } };

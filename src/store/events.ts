@@ -1,4 +1,4 @@
-/** 事件存储：append-only jsonl + 全局 seq。唯一允许写盘的模块（spec/layout.md §4）。 */
+/** Event store: append-only jsonl plus a global seq. The only module allowed to write to disk (spec/layout.md §4). */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,10 +32,10 @@ export class EventStore {
   private get seqFile() { return join(this.home, 'events', 'seq'); }
 
   /**
-   * 取下一个 seq：**每次先看盘上的值**。
+   * Next seq: **always read the on-disk value first**.
    *
-   * 只在构造时读一次会让两个 store（TUI 会话 + `myos note`）各自从同一个数是加，
-   * 实测写出 `[1,2,2]` —— seq 是索引主键，撞号即丢事件。
+   * Reading once at construction lets two stores (TUI session plus `myos note`) increment from the same number,
+   * which wrote `[1,2,2]`; seq is the index primary key, so a collision loses events.
    */
   private nextSeq(): number {
     let onDisk = 0;
@@ -50,7 +50,7 @@ export class EventStore {
 
   private loadSeq(): number {
     if (existsSync(this.seqFile)) return Number(readFileSync(this.seqFile, 'utf8').trim() || 0);
-    // 兜底：从已有 jsonl 重建（「索引可从原始重建」的同一条原则）
+    // Fallback: rebuild from existing jsonl (the same "indexes rebuild from raw" principle)
     let max = 0;
     for (const f of readdirSync(join(this.home, 'events'))) {
       if (!f.endsWith('.jsonl')) continue;
@@ -62,7 +62,7 @@ export class EventStore {
     return max;
   }
 
-  /** 同步追加并 fsync，返回完整事件（durable 的最小实现） */
+  /** Append synchronously and fsync, returning the full event (the minimal durable implementation) */
   append(e: Omit<Event, 'seq' | 'ts'> & { ts?: string }): Event {
     const ev: Event = { ...e, seq: this.nextSeq(), ts: e.ts ?? new Date().toISOString() };
     appendFileSync(join(this.home, 'events', `${e.run_id}.jsonl`), JSON.stringify(ev) + '\n');

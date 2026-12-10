@@ -95,6 +95,8 @@ if [ -z "${DS_KEY:-}" ]; then
 else
 (
   sleep 4; printf '只回复 OK\r'; sleep 20
+  printf '/btw 刚才我说了什么？一句话\r'; sleep 14
+  printf '\x1b'; sleep 1
   printf '/fork\r'; sleep 2
   printf '/tree\r'; sleep 1
   printf '/exit\r'; sleep 2
@@ -103,6 +105,7 @@ else
 fclean() { LC_ALL=C tr '\r' '\n' < "$FOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
 if fclean | grep -aq '已从此处分叉'; then echo '  PASS /fork 分出子会话'; else echo '  FAIL /fork 分出子会话'; fails=$((fails+1)); fi
 if fclean | grep -aq '当前'; then echo '  PASS /tree 显示会话树'; else echo '  FAIL /tree 显示会话树'; fails=$((fails+1)); fi
+if fclean | grep -aq '旁问'; then echo '  PASS /btw 旁问（不入历史）'; else echo '  FAIL /btw 旁问'; fails=$((fails+1)); fi
 fi
 rm -rf "$FORK_DIR" "$FOUT"
 

@@ -1,4 +1,4 @@
-// 单元断言：从 pi.live 里识别新增的压缩任务（去重、只报新增）
+// Unit assertion: new compaction tasks are detected in pi.live (deduped, only new ones)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { newCompactions } from '../../src/harness/stream.ts';
@@ -9,9 +9,9 @@ test('识别新增压缩任务', () => {
   const p1 = newCompactions(live, seen);
   assert.equal(p1.length, 1);
   assert.deepEqual(p1[0], { kind: 'compacted', trigger: 'threshold', blocking: true, attempt: 1 });
-  // 同一任务不重复报
+  // the same task is not reported twice
   assert.equal(newCompactions(live, seen).length, 0);
-  // 新任务照报
+  // a new task is still reported
   live.compactions.push({ taskId: 2, trigger: 'overflow', blocking: false, attempt: 2 } as any);
   const p2 = newCompactions(live, seen);
   assert.equal(p2.length, 1);

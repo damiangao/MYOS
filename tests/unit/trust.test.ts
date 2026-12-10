@@ -1,4 +1,4 @@
-// 单元断言：项目信任的默认拒绝、祖先继承、显式覆盖
+// Unit assertion: project trust defaults to deny, inherits from ancestors, honors explicit overrides
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ test('findProtected 能定位 skills 目录', () => {
   assert.equal(findProtected(root).dirs.length, 1);
 });
 
-// --- review #3：用户级 skills 不能算项目资源 ---
+// --- review #3: user-level skills are not project resources ---
 test('homedir 本身及其上的目录不算项目受保护资源', () => {
   const home = mkdtempSync(join(tmpdir(), 'home-'));
   const prev = process.env.HOME;

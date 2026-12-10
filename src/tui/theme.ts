@@ -1,4 +1,4 @@
-/** 最小主题：不引第三方颜色库，只用 ANSI */
+/** Minimal theme: no third-party color library, ANSI only */
 const c = (code: string) => (s: string) => `\x1b[${code}m${s}\x1b[0m`;
 export const cyan = c('36');
 export const dim = c('2');
@@ -24,10 +24,10 @@ export const markdownTheme = {
 };
 
 /**
- * 主题：直接用 pi 的实现，不自己配色（路 B，2026-12-10）。
+ * Theme: use pi's implementation rather than hand-picked colors (path B, 2026-12-10).
  *
- * pi 的 `getMarkdownTheme()` / `getSelectListTheme()` 是公开导出，颜色、代码块、行内样式
- * 都已调过；我们自造的极简主题只会显得"不是同一个东西"。
+ * pi exports `getMarkdownTheme()` / `getSelectListTheme()` with colors, code blocks and inline styles
+ * already tuned; a home-made minimal theme only looks like a different product.
  */
 export async function piThemes(): Promise<{ markdown: any; selectList: any } | undefined> {
   try {
@@ -35,6 +35,6 @@ export async function piThemes(): Promise<{ markdown: any; selectList: any } | u
     pi.initTheme?.();
     return { markdown: pi.getMarkdownTheme?.(), selectList: pi.getSelectListTheme?.() };
   } catch {
-    return undefined; // 拿不到就退回极简主题，不影响主流程
+    return undefined; // Fall back to the minimal theme when unavailable; the main flow is unaffected
   }
 }

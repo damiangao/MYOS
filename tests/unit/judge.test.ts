@@ -1,5 +1,5 @@
-// mocks: 模型（faux）—— 判定逻辑本身可测，不需要真模型
-// proves: 证据校验、非法值丢弃、编造来源拒绝；不证明 judge 在真实任务上的可靠性
+// mocks: model (faux) - the verdict logic is testable without a real model
+// proves: evidence checking, illegal values dropped, fabricated sources rejected; not judge reliability on real tasks
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';

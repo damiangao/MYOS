@@ -1,4 +1,4 @@
-// 会话身份：对外哈希、对内会话号；分叉后父子关系正确
+// Session identity: public hash mapped to an internal conversation number; fork parentage is correct
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// 单元断言：/model 的名字解析（档位 / 命名模型 / provider/model）
+// Unit assertion: /model name resolution (tier / named model / provider/model)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';

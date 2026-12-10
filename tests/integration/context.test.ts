@@ -1,5 +1,5 @@
-// mocks: 无 —— 真实模型（默认 skip）
-// proves: AGENTS.md 的内容真的进了系统提示（模型照做了里面的指令）
+// mocks: none - real model (skipped by default)
+// proves: AGENTS.md really reaches the system prompt (the model follows its instruction)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, writeFileSync } from 'node:fs';

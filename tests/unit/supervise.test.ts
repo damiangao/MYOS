@@ -1,11 +1,11 @@
-// 单元断言：监督者的回滚与现场保存（在临时 git 仓库里跑，不碰工作区）
+// Unit assertion: supervisor rollback and scene capture (runs in a temp git repo, never the worktree)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-// @ts-expect-error .mjs 无类型声明
+// @ts-expect-error .mjs has no type declarations
 import { rollback, head, isGit, saveScene, isDirty, quarantine } from '../../bin/supervise.mjs';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -32,8 +32,8 @@ test('回滚只恢复我们自己的路径', () => {
   git(d, 'commit', '-qm', 'v2');
 
   rollback(d, v1);
-  assert.match(readFileSync(join(d, 'src', 'a.js'), 'utf8'), /v = 1/);   // 代码回滚
-  assert.match(readFileSync(join(d, 'user-note.md'), 'utf8'), /我的笔记/); // 用户文件不动
+  assert.match(readFileSync(join(d, 'src', 'a.js'), 'utf8'), /v = 1/);   // code rolled back
+  assert.match(readFileSync(join(d, 'user-note.md'), 'utf8'), /我的笔记/); // user file untouched
 });
 
 test('现场保存成 patch，不丢改动', () => {
@@ -51,11 +51,11 @@ test('isGit 能识别仓库', () => {
   assert.equal(isGit(mkdtempSync(join(tmpdir(), 'nogit-'))), false);
 });
 
-// --- review #6：自改未提交时崩溃，必须隔离工作区（最常见场景） ---
+// --- review #6: a crash with uncommitted self-edits must quarantine the worktree (the common case) ---
 test('未提交的改动能被隔离：新建文件也算，且可逆', () => {
   const d = repo();
-  writeFileSync(join(d, 'src', 'a.js'), 'export const v = 2; // 坏的改动\n');
-  writeFileSync(join(d, 'src', 'new.js'), 'export const n = 1;\n');   // 未跟踪文件
+  writeFileSync(join(d, 'src', 'a.js'), 'export const v = 2; // a broken edit\n');
+  writeFileSync(join(d, 'src', 'new.js'), 'export const n = 1;\n');   // untracked file
   assert.equal(isDirty(d), true);
 
   const q = quarantine(d);
@@ -64,7 +64,7 @@ test('未提交的改动能被隔离：新建文件也算，且可逆', () => {
   assert.equal(readFileSync(join(d, 'src', 'a.js'), 'utf8').includes('v = 1'), true);
   assert.equal(existsSync(join(d, 'src', 'new.js')), false, '未跟踪文件也应被 stash 走');
 
-  // 可逆：stash 里能拿回来
+  // reversible: recoverable from the stash
   assert.match(git(d, 'stash', 'list'), /myos-broken-/);
   git(d, 'stash', 'pop');
   assert.equal(readFileSync(join(d, 'src', 'a.js'), 'utf8').includes('v = 2'), true);

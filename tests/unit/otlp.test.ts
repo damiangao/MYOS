@@ -1,4 +1,4 @@
-// 单元断言：OTLP 载荷结构与默认脱敏（不发正文）
+// Unit assertion: OTLP payload shape and default redaction (no content)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { buildTracePayload, configFromEnv } from '../../src/telemetry/otlp.ts';
@@ -70,7 +70,7 @@ test('配置从环境变量解析，缺端点则禁用', () => {
   assert.equal(c.sendContent, false);
 });
 
-// 400 必须带上后端给的原因，否则"没连上"永远查不出来
+// A 400 must carry the backend's reason, or "never connected" stays undiagnosable
 test('导出失败时把响应体带进错误里', async () => {
   const { exportTraces } = await import('../../src/telemetry/otlp.ts');
   const realFetch = globalThis.fetch;

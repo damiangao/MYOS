@@ -1,4 +1,4 @@
-/** 并发上限执行（保持结果顺序）。外部调用一律走它，别串行。 */
+/** Run with a concurrency cap, preserving result order. All external calls go through it; never serialize. */
 export async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;

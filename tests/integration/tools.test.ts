@@ -1,5 +1,5 @@
-// mocks: 无 —— 真实模型 + 真实文件系统（消耗 token，默认 skip）
-// proves: harness 的工具真的能读写文件（env 接上后）
+// mocks: none - real model and real filesystem (consumes tokens, skipped by default)
+// proves: harness tools really read and write files once env is wired
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';

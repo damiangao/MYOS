@@ -1,10 +1,10 @@
 /**
- * STATE.md：近期工作状态（spec/state.md）。
+ * STATE.md: recent working state (spec/state.md).
  *
- * 三条硬规则：
- * 1. 上限 300 行，超了报错而不是警告——上限就是压缩触发器。
- * 2. 注入「会话开头前缀」，不进系统提示（它每轮都可能变，会毁 prompt cache）。
- * 3. 机器段用标记包围，`myos state --write` 只改标记内，人写内容不碰。
+ * Three hard rules:
+ * 1. 300 lines max; exceeding it is an error, not a warning — the limit is the compaction trigger.
+ * 2. Injected as the session-opening prefix, not into the system prompt (it may change every turn and would break the prompt cache).
+ * 3. The machine section is fenced by markers; `myos state --write` only rewrites inside them and never touches human text.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,7 +23,7 @@ export function readState(cwd: string): StateFile | undefined {
   return { path, text, lines, overLimit: lines > MAX_LINES };
 }
 
-/** 解析出机器段与其余内容 */
+/** Split out the machine section and the rest */
 export function splitState(text: string): { before: string; auto: string; after: string; hasBlock: boolean } {
   const i = text.indexOf(AUTO_START);
   const j = text.indexOf(AUTO_END);
@@ -44,7 +44,7 @@ export function writeAutoBlock(path: string, autoBody: string): void {
   writeFileSync(path, next);
 }
 
-/** 会话开头注入用；超限也注入（截断到上限），但由 doctor/state 报错 */
+/** For the session-opening prefix; injected even when over the limit (truncated), with doctor/state reporting the error */
 export function renderState(s: StateFile | undefined): string {
   if (!s) return '';
   const body = s.text.split('\n').slice(0, MAX_LINES).join('\n').trim();

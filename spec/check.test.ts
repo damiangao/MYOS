@@ -1,7 +1,7 @@
-// assert: 示例 recipe 通过 myos check（退出 0）
-// assert: 缺少 asserts 的 recipe 被拒绝（退出 5，报错含 asserts）
-// assert: 未知顶层字段被拒绝（退出 5，报错含字段名）
-// assert: 引用未声明字段被拒绝（退出 5，报错含该字段名）
+// assert: the example recipe passes myos check (exit 0)
+// assert: a recipe without asserts is rejected (exit 5, error names asserts)
+// assert: an unknown top-level field is rejected (exit 5, error names the field)
+// assert: a reference to an undeclared field is rejected (exit 5, error names the field)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';

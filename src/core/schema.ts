@@ -1,4 +1,4 @@
-/** Recipe 的解析后形态（spec/recipe-format.md）。core 层：纯数据与校验，不做 IO。 */
+/** Parsed recipe shape (spec/recipe-format.md). Core layer: pure data and validation, no IO. */
 
 export const TOP_LEVEL = new Set(['recipe', 'id', 'rev', 'description', 'harness', 'state', 'nodes', 'asserts', 'out']);
 export const NODE_FIELDS = new Set(['id', 'uses', 'tier', 'when', 'after', 'with', 'outputs']);

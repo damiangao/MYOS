@@ -1,4 +1,4 @@
-// 单元断言：翻转率与 Krippendorff α 的计算正确
+// Unit assertion: flip rate and Krippendorff alpha are computed correctly
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { flipRate, krippendorffAlpha, alphaVerdict } from '../../src/eval/reliability.ts';
@@ -18,7 +18,7 @@ test('完全不一致：翻转率 1，α ≤ 0', () => {
 });
 
 test('部分一致：0 < α < 1', () => {
-  // 8 个单元、3 个评分者，其中 1 个单元有 1 处分歧
+  // 8 units, 3 raters, one unit with one disagreement
   const base = ['met', 'met', 'met', 'met', 'not_met', 'not_met', 'not_met', 'not_met'];
   const flipped = [...base];
   flipped[0] = 'partial';
@@ -34,8 +34,8 @@ test('部分一致：0 < α < 1', () => {
 });
 
 test('分布极度偏斜时 α 会掉到 0（已知性质，不是 bug）', () => {
-  // 6 单元 3 评分者，只有 1 处分歧、且 17/18 都是同一个值：
-  // 观测分歧率恰好等于随机分歧率 → α = 0
+  // 6 units, 3 raters, one disagreement with 17 of 18 values identical:
+  // observed disagreement equals chance disagreement -> alpha = 0
   const trials = [
     { a: 'met', b: 'met', c: 'met', d: 'met', e: 'not_met', f: 'met' },
     { a: 'met', b: 'met', c: 'met', d: 'met', e: 'met', f: 'met' },

@@ -1,14 +1,14 @@
 /**
- * 搜索三件套：`grep` / `find` / `ls`（对照 pi 的内置工具，2026-12-09）。
+ * The search trio: `grep` / `find` / `ls` (mirrors pi's built-in tools, 2026-12-09).
  *
- * 为什么必须有：没有它们，模型只能用 bash 拼 `grep -r`，输出无结构、易被淹，
- * 而且每次都要自己权衡 -n/-A/-l 这些参数。pi 把它们做成专用工具是对的。
+ * Why they are required: without them the model shells out to `grep -r`, gets unstructured output
+ * that drowns easily, and has to weigh -n/-A/-l every time. pi's dedicated tools are the right call.
  *
- * 三条共同约束：
- * 1. 所有输出都有上限，超了显式标 `truncated`（不许静默截断）。
- * 2. 相对路径按 cwd 解析，绝对路径拒绝出工作区以外？——**不拒绝**（pi 也不拦），
- *    但在结果里标明实际路径，让人能看见越界。
- * 3. 优先用 rg（若可用），否则退回纯 JS 扫描。
+ * Three shared constraints:
+ * 1. Every output is bounded, and overflow is marked `truncated` (never silent).
+ * 2. Relative paths resolve against cwd; absolute paths outside the workspace are **not** rejected (pi does not either),
+ *    but results show the real path so escaping paths stay visible.
+ * 3. Prefer rg when available, else fall back to a plain JS scan.
  */
 import { execFile } from 'node:child_process';
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';

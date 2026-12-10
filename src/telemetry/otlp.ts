@@ -1,28 +1,28 @@
 /**
- * OTLP/HTTP 导出（spec/deps.md §2.2）。
+ * OTLP/HTTP export (spec/deps.md §2.2).
  *
- * 为什么不装 @langfuse/* 或 @opentelemetry/*：
- * 1. 我们的设计是「不绑厂商 SDK，只导 OTLP」——Langfuse / Jaeger / Phoenix 都能吃。
- * 2. 少 20 个依赖，符合「零原生依赖、开箱即跑」。
+ * Why neither @langfuse/* nor @opentelemetry/* is installed:
+ * 1. The design is "no vendor SDK, export OTLP": Langfuse, Jaeger and Phoenix all accept it.
+ * 2. Twenty fewer dependencies, matching "zero native deps, runs out of the box".
  *
- * 三条硬规则（deps.md §3）：
- * - 旁路：导出失败不抛、不重试阻塞、不影响 run。
- * - 不产生数据：外部后端里的一切都能从本地事件流重建。
- * - 默认不发正文：只发长度与哈希，除非显式 MYOS_OTEL_CONTENT=1。
+ * Three hard rules (deps.md §3):
+ * - Side channel: a failed export never throws, retries or blocks the run.
+ * - Creates no data: everything in the backend rebuilds from the local event stream.
+ * - No content by default: lengths and hashes only, unless MYOS_OTEL_CONTENT=1.
  */
 import { createHash } from 'node:crypto';
 import type { Event } from '../store/events.ts';
 
 export interface OtlpConfig {
-  endpoint: string;          // 必须以 /v1/traces 结尾
+  endpoint: string;          // must end with /v1/traces
   headers: Record<string, string>;
   serviceName: string;
-  /** 是否把 prompt/输出正文作为属性发送（默认否） */
+  /** Whether prompt and output text are sent as attributes (default no) */
   sendContent?: boolean;
   timeoutMs?: number;
 }
 
-/** 自检：配置看起来能用时返回 undefined，否则返回一句人话（`myos doctor` / 启动时用） */
+/** Self-check: undefined when the config looks usable, otherwise one plain sentence (for doctor and startup) */
 export function configProblem(cfg: OtlpConfig): string | undefined {
   if (!cfg.endpoint.endsWith('/v1/traces')) return '端点必须以 /v1/traces 结尾';
   const empty = Object.entries(cfg.headers).filter(([, v]) => !v).map(([k]) => k);
@@ -50,7 +50,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): OtlpConfig 
   };
 }
 
-/** 稳定 id：同一 run/事件重发时不变，便于后端去重 */
+/** Stable id: identical across resends of the same run/event, so backends can dedupe */
 export function hexId(seed: string, bytes: number): string {
   return createHash('sha256').update(seed).digest('hex').slice(0, bytes * 2);
 }
@@ -64,7 +64,7 @@ const attr = (k: string, v: string | number | boolean) => ({
 
 const nanos = (iso: string) => String(Date.parse(iso) * 1_000_000);
 
-/** 把一次 run 的事件映射成一条根 span + 若干子 span */
+/** Map one run's events to a root span plus child spans */
 export function buildTracePayload(events: Event[], cfg: OtlpConfig): any {
   const run = events.find((e) => e.type === 'run.started');
   const runId = run?.run_id ?? events[0]?.run_id ?? 'unknown';
@@ -131,12 +131,12 @@ export function buildTracePayload(events: Event[], cfg: OtlpConfig): any {
   };
 }
 
-/** 某次运行在 trace 后端里的 traceId（面板搜索用） */
+/** The traceId of a run in the backend (for panel searches) */
 export function traceIdOf(runId: string): string {
   return hexId(`trace:${runId}`, 16);
 }
 
-/** 旁路发送：永不抛、永不阻塞主流程 */
+/** Side-channel send: never throws, never blocks the main flow */
 export async function exportTraces(events: Event[], cfg: OtlpConfig): Promise<{ ok: boolean; error?: string }> {
   try {
     const body = JSON.stringify(buildTracePayload(events, cfg));
@@ -150,7 +150,7 @@ export async function exportTraces(events: Event[], cfg: OtlpConfig): Promise<{ 
     });
     clearTimeout(timer);
     if (!res.ok) {
-      // 后端会在 body 里说明原因（例如 MissingAuthField）。只回 "HTTP 400" 等于把线索丢了。
+      // The backend explains itself in the body (e.g. MissingAuthField); reporting only "HTTP 400" throws the clue away.
       const detail = await res.text().catch(() => '');
       return { ok: false, error: `HTTP ${res.status}${detail ? ` ${detail.slice(0, 200)}` : ''}` };
     }

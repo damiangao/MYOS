@@ -1,11 +1,11 @@
 /**
- * AgentDriver：MYOS 与「某个 agent 实现」之间的唯一边界。
+ * AgentDriver: the only boundary between MYOS and a concrete agent implementation.
  *
- * 换 agent（pi → claude → 自研 loop → pi SDK）= 新增一个 driver 文件，
- * host / store / runtime / eval 一行不改。
+ * Switching agents (pi, claude, our own loop, the pi SDK) means adding one driver file;
+ * host / store / runtime / eval stay untouched.
  *
- * 设计要点：driver 返回的是**已映射成 MYOS 事件**的结果，不是原始记录。
- * 否则每个 driver 的原始格式都会泄漏到 host 里，边界就形同虚设。
+ * Design point: a driver returns results **already mapped to MYOS events**, not raw records.
+ * Otherwise each driver's format leaks into the host and the boundary is fictive.
  */
 import type { EventType } from '../store/events.ts';
 
@@ -22,7 +22,7 @@ export interface TokenUsage {
   cacheWrite: number;
   reasoning: number;
   totalTokens: number;
-  /** 供应商/驱动自己报的钱；MYOS 只作对账，不采用 */
+  /** Money as reported by the provider or driver; MYOS only reconciles it, never trusts it */
   costReported?: number;
 }
 

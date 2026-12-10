@@ -1,13 +1,13 @@
 /**
- * 转写 → 事件（纯函数，可单测）。
+ * Transcript to events (pure, unit-testable).
  *
- * 为什么要抽出来：watch 的进度回调只能看到「进行中的工具轮」，
- * grep/find/ls 这类快工具常在两次提交之间结束，所以还要扫一次转写兜底。
- * 这段逻辑原来长在 `session.ask()` 里（review #12），出错时也没法单独测。
+ * Why extracted: the watch progress callback only sees tool rounds still in flight;
+ * fast tools (grep/find/ls) often finish between commits, so the transcript is scanned too.
+ * This logic used to live inside `session.ask()` (review #12), where it could not be tested alone.
  *
- * 一条硬约束（review #8）：**只取本轮新增的条目**。
- * 不设边界时，第二轮一个工具都没用，也会把第一轮的工具记到第二轮——
- * 而工具序列正是以后做归因与固化的输入。
+ * Hard constraint (review #8): take only entries added during this turn.
+ * Without that boundary, a turn that calls no tools still records the previous turn's tools —
+ * and the tool sequence is the input for attribution and solidification later.
  */
 export interface TranscriptEntry {
   id?: string;
@@ -22,11 +22,11 @@ export function entriesModelOf(it: TranscriptEntry): readonly unknown[] {
   return Array.isArray(msgs) ? msgs : [];
 }
 
-/** 从转写条目里取工具调用（按出现顺序），`sinceId` 之前的条目全部忽略 */
+/** Tool calls in transcript order; entries older than `sinceId` are ignored */
 export function toolCallsFrom(entries: readonly TranscriptEntry[], sinceId?: string): ToolCall[] {
   const perEntry: ToolCall[][] = [];
   for (const it of entries) {
-    if (sinceId && it?.id === sinceId) break;   // 到本轮边界
+    if (sinceId && it?.id === sinceId) break;   // stop at this turn's boundary
     const one: ToolCall[] = [];
     for (const m of entriesModelOf(it)) {
       const content = (m as any)?.content;
@@ -38,11 +38,11 @@ export function toolCallsFrom(entries: readonly TranscriptEntry[], sinceId?: str
     }
     perEntry.push(one);
   }
-  // entries 是倒序（新→旧）：反转的是条目顺序，条目内部的调用顺序保持原样
+  // entries arrive newest-first: reverse the entry order and keep each entry's own call order
   return perEntry.reverse().flat();
 }
 
-/** 本轮用了哪些工具名（去重，保持顺序） */
+/** Tool names used this turn (deduped, order preserved) */
 export function toolNamesOf(calls: readonly ToolCall[]): string[] {
   return [...new Set(calls.map((c) => c.name))];
 }

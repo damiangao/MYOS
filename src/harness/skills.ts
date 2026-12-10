@@ -1,10 +1,10 @@
 /**
- * Skills（spec/skills.md）：渐进披露——**先只给名字和描述，正文按需加载**。
+ * Skills (spec/skills.md): progressive disclosure — names and descriptions first, bodies on demand.
  *
- * 为什么这样分：14 个 skill 的正文平均 2k 字，全塞进系统提示等于每次多付几万 token。
- * 只列名字+描述约 60 token/个，模型自己决定要不要调 `skill` 工具取正文。
+ * Why: a skill body averages ~2k characters; shipping all of them in the system prompt costs tens of thousands of tokens per turn.
+ * Name + description is ~60 tokens each, and the model decides whether to call `skill` for the body.
  *
- * 目录沿用业界约定（不自造）：项目级 `skills/` 与 `.claude/skills/`，用户级 `~/.pi/agent/skills`。
+ * Directory layout follows convention (not invented): project `skills/` and `.claude/skills/`, user `~/.pi/agent/skills`.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -66,7 +66,7 @@ export function loadSkill(cwd: string, name: string): LoadedSkill | undefined {
   return { ...meta, body };
 }
 
-/** 系统提示里只放这个名字+描述清单 */
+/** Only names and descriptions go into the system prompt */
 export function renderSkillList(skills: SkillMeta[]): string {
   if (!skills.length) return '';
   const lines = skills.map((s) => `- ${s.name}: ${s.description}`);
@@ -74,10 +74,10 @@ export function renderSkillList(skills: SkillMeta[]): string {
 }
 
 /**
- * `skill` 工具：按名字取正文。
+ * `skill` tool: return a skill body by name.
  *
- * 只能取 `allowed` 里的技能：未受信任的项目级技能不仅不进清单，**也不能按名字加载**。
- * 否则信任检查只是把名字藏起来——模型猜中名字（或项目 README 里写着）就照样能读正文。
+ * Only skills in `allowed` are readable: an untrusted project skill is not merely hidden from the list, it must not be loadable by name.
+ * Otherwise the trust check only hides names — guessing one, or reading it from a README, would still expose the body.
  */
 export function createSkillTool(cwd: string, allowed?: SkillMeta[]) {
   return defineTool({

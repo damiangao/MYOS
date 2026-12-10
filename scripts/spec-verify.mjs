@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * L00 验收 #1/#2：从外部观察测试套件。
- * 写成外部脚本而不是测试，是为了避免「测试在套件内断言套件」的自我递归（见 loops/0000-scaffold/design.md）。
+ * L00 acceptance #1/#2: observe the test suite from outside.
+ * An external script rather than a test avoids a suite asserting on itself (see loops/0000-scaffold/design.md).
  */
 import { spawnSync } from 'node:child_process';
 
@@ -11,10 +11,10 @@ const r = spawnSync('npm', ['test'], { encoding: 'utf8' });
 const ms = performance.now() - t0;
 const out = (r.stdout ?? '') + (r.stderr ?? '');
 
-// assert: npm test 退出 0 且输出 pass >= 1
-// assert: 全量测试在 5 分钟内完成
-// assert: 通过软链调用（npm link / bin）也能正常执行
-// 用临时软链模拟 `npm link` 的结果：argv[1] 是软链、import.meta.url 是真路径
+// assert: npm test exits 0 and reports pass >= 1
+// assert: the full suite finishes within 5 minutes
+// assert: invocation through a symlink (npm link / bin) works
+// Emulate npm link with a temporary symlink: argv[1] is the link, import.meta.url the real path
 import { mkdtempSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,11 +32,15 @@ try {
   linkOut = String(e.message).slice(0, 120);
 }
 
+// assert: 代码注释一律英文（WORKING-AGREEMENT §11.6）
+const comments = spawnSync('node', ['scripts/check-comments-en.mjs'], { encoding: 'utf8' });
+
 const checks = [
   ['#1 npm test 退出 0', r.status === 0],
   ['#1 pass ≥ 1', (out.match(/(?:^# pass |ℹ pass )(\d+)/m)?.[1] ?? '0') !== '0'],
   [`#2 全量在 5 分钟内（实际 ${(ms / 1000).toFixed(1)}s）`, ms < BUDGET_MS],
   ['#3 软链调用可执行（npm link / bin）', linkOk],
+  ['#4 代码注释一律英文', comments.status === 0],
 ];
 
 let ok = true;

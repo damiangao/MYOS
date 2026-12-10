@@ -1,5 +1,5 @@
-// assert: 写 100 条事件后重新打开，seq 严格递增且无缺口
-// assert: 删除 index.sqlite 后从 jsonl 全量重建，查询结果与重建前一致
+// assert: after 100 events a reopen shows strictly increasing seq with no gaps
+// assert: deleting index.sqlite and rebuilding from jsonl yields the same query results
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -12,7 +12,7 @@ test('seq 严格递增且无缺口', () => {
   const home = mkdtempSync(join(tmpdir(), 'myos-store-'));
   const s1 = new EventStore(home);
   for (let i = 0; i < 100; i++) s1.append({ type: 'node.started', run_id: 'r1', payload: { i } });
-  const s2 = new EventStore(home); // 重新打开
+  const s2 = new EventStore(home); // reopen
   s2.append({ type: 'run.finished', run_id: 'r1', payload: {} });
   const seqs = s2.readRun('r1').map((e) => e.seq);
   assert.equal(seqs.length, 101);

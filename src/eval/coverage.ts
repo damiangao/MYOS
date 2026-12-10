@@ -1,11 +1,11 @@
 /**
- * 覆盖率（DESIGN §1.2 生死判据）。
+ * Coverage (DESIGN §1.2, the survival criterion).
  *
- * 核心：**用区间并集，不用求和**。同一时间跑两个 run 不能算两倍；一个 40 分钟的长会话
- * 也不算 40 次交互。求和会让覆盖率轻松超过 100%，那是自欺。
+ * Core: **union of intervals, never a sum**. Two overlapping runs are not twice the time; a 40-minute session
+ * is not 40 interactions. Summing pushes coverage past 100%, which is self-deception.
  *
- * 分母里的「外部工作」只能靠间接证据（pi/claude 会话文件、git commit），
- * 所以这个数字**天然是上界**——真实覆盖率只会更低，不会更高。报告必须写明这一点。
+ * The external-work denominator relies on indirect evidence (pi/claude session files, git commits),
+ * so the number **is an upper bound**; true coverage is lower. The report must say so.
  */
 export interface Interval { start: number; end: number }
 
@@ -24,7 +24,7 @@ export function totalMs(ivs: Interval[]): number {
   return mergeIntervals(ivs).reduce((s, i) => s + (i.end - i.start), 0);
 }
 
-/** base 中不与 remove 重叠的部分 */
+/** The part of `base` that does not overlap `remove` */
 export function subtractIntervals(base: Interval[], remove: Interval[]): Interval[] {
   const rm = mergeIntervals(remove, 0);
   const out: Interval[] = [];
@@ -45,15 +45,15 @@ export interface CoverageDay {
   day: string;
   myosMs: number;
   externalMs: number;
-  /** 时长口径：MYOS 时长 / 总时长 */
+  /** Duration metric: MYOS time over total time */
   coverage: number;
-  /** 时间片口径（主）：有 MYOS 活动的时间片 / 有工作的所有时间片 */
+  /** Slot metric (primary): slots with MYOS activity over slots with any work */
   myosBuckets: number;
   externalBuckets: number;
   bucketCoverage: number;
 }
 
-/** 把区间拍平成「有哪些时间片被覆盖」 */
+/** Flatten intervals into which time slots are covered */
 export function buckets(ivs: Interval[], sizeMs: number): Set<number> {
   const s = new Set<number>();
   for (const iv of ivs) {
@@ -64,9 +64,9 @@ export function buckets(ivs: Interval[], sizeMs: number): Set<number> {
 
 export interface CoverageReport {
   days: CoverageDay[];
-  /** 时长口径（辅助）：run 短时会低估 */
+  /** Duration metric (secondary): short runs make it underestimate */
   overall: number;
-  /** 时间片口径（主）：30 分钟一片，有 MYOS 活动即算覆盖 */
+  /** Slot metric (primary): 30-minute slots, covered when MYOS was active */
   overallBuckets: number;
   sources: { name: string; intervals: number; counted: boolean }[];
   blindSpots: string[];
@@ -96,7 +96,7 @@ export function computeCoverage(
     const externalMs = totalMs(eOnly);
     const denom = myosMs + externalMs;
 
-    // 时间片口径：run 几十秒也不会被压成 0
+    // Slot metric: a run of tens of seconds is not flattened to zero
     const bm = buckets(m, bucketMs);
     const be = buckets(eOnly, bucketMs);
     const myosBuckets = bm.size;

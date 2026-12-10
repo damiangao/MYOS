@@ -1,4 +1,4 @@
-// 单元断言：rubric 结构与分数计算（unknown 不是 0 分）
+// Unit assertion: rubric shape and scoring (unknown is not zero)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -28,12 +28,12 @@ test('unknown 不计入分母，但过多则判无效', () => {
   const total = r.items.reduce((s, i) => s + i.weight, 0);
   const w = (id: string) => r.items.find((i) => i.id === id)!.weight;
 
-  // 只判一条、其余未知 → 未知占比远大于 30% → 无效
+  // one verdict, the rest unknown -> unknown share far above 30% -> invalid
   const s1 = scoreRun(r, { pagination: { value: 'met' } });
   assert.equal(s1.unknownRate, (total - w('pagination')) / total);
   assert.equal(s1.score, null);
 
-  // 全部可判：只有 empty_state 不满足
+  // everything decidable: only empty_state is unmet
   const all = Object.fromEntries(r.items.map((i) => [i.id, { value: i.id === 'empty_state' ? 'not_met' : 'met' }]));
   const s2 = scoreRun(r, all as any);
   assert.equal(s2.unknownRate, 0);

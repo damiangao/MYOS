@@ -1,7 +1,7 @@
 /**
- * 从 profile 构造 pi-ai 的 Models 集合（spec/harness.md §3）。
- * 三种来源：内置 provider（deepseek/minimax 等）、直连中转（baseUrl + protocol）、faux（测试）。
- * 凭据优先级：profile.apiKeyEnv > <PROVIDER>_API_KEY > ~/.pi/agent/auth.json。密钥不进仓库、不进日志。
+ * Build pi-ai's Models collection from the profile (spec/harness.md §3).
+ * Three sources: built-in providers (deepseek/minimax), direct relays (baseUrl + protocol), and faux (tests).
+ * Credential order: profile.apiKeyEnv > <PROVIDER>_API_KEY > ~/.pi/agent/auth.json. Keys never enter the repo or logs.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -39,15 +39,15 @@ function allRefs(p: Profile): ModelRef[] {
 }
 
 /**
- * 中转模型条目：**元数据优先从 pi-ai 目录取**，只覆盖 provider / baseUrl / 协议。
+ * Relay model entry: **metadata comes from the pi-ai catalog first**, overriding only provider / baseUrl / protocol.
  *
- * 为什么：目录里有同 id 模型的价格、上下文窗口、输出上限、档位表。
- * 早前手写这些字段，结果是成本恒 0、窗口写成 200K、Sol/Opus 的 max 档被抹掉。
- * 目录里查不到（自建模型）才退回保守默认值。
+ * Why: the catalog carries the same model id's price, context window, output cap, and level map.
+ * Hand-writing those fields produced cost 0, a 200K window, and missing max levels for Sol/Opus.
+ * Only models absent from the catalog (self-hosted) fall back to conservative defaults.
  */
 function relayModel(ref: ModelRef) {
-  // 有优先级：同 id 在多个 provider 下都有（例如 azure 也挂了 openai 的模型），
-  // 取到 azure 的条目会带来 azure 专属的 compat，行为会变。
+  // Order matters: the same id exists under several providers (azure mirrors openai's models),
+  // and picking azure's entry brings azure-only compat that changes behavior.
   const order = ['openai', 'anthropic', 'google', 'deepseek', 'xai', 'mistral'];
   const ids = [...order, ...builtinProviders().map((p) => p.id).filter((id) => !order.includes(id))];
   const fromCatalog = ids
@@ -70,17 +70,17 @@ function relayModel(ref: ModelRef) {
     id: ref.model,
     name: fromCatalog?.name ?? ref.model,
     provider: ref.provider,
-    // 只保留我们注册了实现的两种协议；目录里的 api（如 openai-responses）不适用于中转
+    // Only the two protocols we implement; catalog api ids such as openai-responses do not apply to relays
     api: anthropic ? 'anthropic-messages' : 'openai-completions',
     baseUrl: ref.baseUrl,
-    // profile 显式声明的窗口优先（例如按计价分档线收窄）
+    // A context window declared in the profile wins (e.g. narrowed to a pricing boundary)
     ...(ref.contextWindow ? { contextWindow: ref.contextWindow } : {}),
   } as any;
 }
 
 /**
- * 内存凭据库：把 profile 声明的 provider 密钥交给 pi-ai。
- * 不写盘、不进日志；来源仍是环境变量或 ~/.pi/agent/auth.json。
+ * In-memory credential store: hand the provider keys declared by the profile to pi-ai.
+ * Nothing is written to disk or logged; the source stays the environment or ~/.pi/agent/auth.json.
  */
 function makeCredentialStore(keys: Map<string, string>) {
   return {
@@ -100,7 +100,7 @@ function makeCredentialStore(keys: Map<string, string>) {
   } as any;
 }
 
-/** 未注册的 provider 及原因（缺密钥/协议不支持），用于给出可操作的报错而不是 "模型不存在" */
+/** Unregistered providers with the reason (missing key / unsupported protocol), for actionable errors instead of "model not found" */
 const unavailable = new WeakMap<object, Map<string, string>>();
 
 export function explainUnavailable(models: Models, provider: string): string | undefined {
@@ -112,7 +112,7 @@ export function buildModels(profile: Profile): Models {
   const refs0 = allRefs(profile);
   const keys = new Map<string, string>();
   for (const r of refs0) {
-    if (r.baseUrl) continue; // 直连中转用自己的 auth
+    if (r.baseUrl) continue; // direct relays use their own auth
     const k = readKey(r);
     if (k) keys.set(r.provider, k);
   }
@@ -120,18 +120,18 @@ export function buildModels(profile: Profile): Models {
   unavailable.set(models, missing);
   const refs = allRefs(profile);
 
-  // 1) 内置 provider：按需注册
+  // 1) Built-in providers: registered on demand
   const builtinIds = new Set(builtinProviders().map((p) => p.id));
   const needBuiltin = new Set(refs.filter((r) => !r.baseUrl && builtinIds.has(r.provider)).map((r) => r.provider));
   for (const p of builtinProviders()) {
     if (needBuiltin.has(p.id)) models.setProvider(p);
   }
 
-  // 2) 直连中转：按 (provider, baseUrl) 分组，自定义 provider
+  // 2) Direct relays: grouped by (provider, baseUrl) as custom providers
   for (const ref of refs.filter((r) => r.baseUrl)) {
     const key = readKey(ref);
     if (!key) {
-      // 不整体报错：只用 weak 档时不该被 strong 的密钥卡住
+      // Do not fail globally: using only the weak tier should not be blocked by the strong tier's key
       missing.set(ref.provider, `缺密钥：请设置 ${ref.apiKeyEnv ?? ref.provider.toUpperCase() + '_API_KEY'}`);
       continue;
     }

@@ -1,4 +1,4 @@
-/** 调度与执行：依赖由引用推导，逐节点跑并落 append-only 事件（spec/event-model.md） */
+/** Scheduling and execution: dependencies follow references; nodes run in order and append-only events are written (spec/event-model.md) */
 import { randomUUID } from 'node:crypto';
 import type { Recipe } from '../core/schema.ts';
 import { dependenciesOf, topoOrder } from '../core/parse.ts';
@@ -58,7 +58,7 @@ export async function runRecipe(
     try {
       const out = await impl.run({ state, with: withResolved, tier: node.tier ?? (recipe.harness.tier as string | undefined), ctx: opts.runtime });
       calls += 1;
-      // 约定：单输出 impl 返回 { out }，多输出 impl 返回与 outputs 同名的键
+      // Contract: a single-output impl returns { out }; a multi-output impl returns keys matching `outputs`
       const mapped: Record<string, unknown> =
         node.outputs.length === 1 && 'out' in out ? { [node.outputs[0]]: out.out } : out;
       const missing = node.outputs.filter((o) => !(o in mapped));

@@ -1,4 +1,4 @@
-/** 无 TUI 的长驻 REPL（管道/远程/调试用）。与 TUI 共用同一个 HarnessSession。 */
+/** Long-lived REPL without a TUI (pipes, remote, debugging). Shares the same HarnessSession as the TUI. */
 import { createInterface } from 'node:readline';
 import { handleSlash, HELP } from './commands.ts';
 
@@ -6,9 +6,9 @@ import { addNote } from '../harness/feedback.ts';
 
 export interface PlainOptions {
   title: string;
-  /** 判断写到哪个项目 home */
+  /** Project home that judgements are written to */
   home: string;
-  /** 会话控制（/new /resume /model /thinking） */
+  /** Session controls (/new /resume /model /thinking) */
   ctx?: {
     newSession: () => Promise<string>;
     resume: (id?: string) => Promise<string>;
@@ -53,6 +53,9 @@ export async function startPlain(o: PlainOptions): Promise<void> {
         fork: async () => { process.stdout.write(((await o.ctx?.fork()) ?? '不支持') + '\n'); },
         clone: async () => { process.stdout.write(((await o.ctx?.clone()) ?? '不支持') + '\n'); },
         tree: async () => { process.stdout.write(((await o.ctx?.tree()) ?? '不支持') + '\n'); },
+        btw: async (q) => {
+          process.stdout.write('旁问（不写入历史）：\n' + ((await o.ctx?.btw(q)) ?? '不支持') + '\n\n');
+        },
         name: async (n) => { process.stdout.write(((await o.ctx?.name(n)) ?? '不支持') + '\n'); },
         session: async () => { process.stdout.write(((await o.ctx?.session()) ?? '不支持') + '\n'); },
         settings: async () => { process.stdout.write(((await o.ctx?.settings()) ?? '不支持') + '\n'); },

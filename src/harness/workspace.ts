@@ -1,20 +1,20 @@
 /**
- * Workspace 约定：**不自造格式**，读业界已收敛的文件（2026-12 核实）。
+ * Workspace conventions: invent no formats; read what the ecosystem settled on (verified 2026-12).
  *
- *   AGENTS.md   22,854 个热门仓库里 26.3%，最热那批 59.6%；CLAUDE.md 通常指向它
- *   SKILL.md    2025-10 起所有主流 agent 通用（标准共享，实现各异）
- *   .mcp.json   工作区根，顶层 mcpServers（VS Code / Copilot 同款）
+ *   AGENTS.md   in 26.3% of 22,854 popular repos and 59.6% of the top ones; CLAUDE.md usually points at it
+ *   SKILL.md    common to every major agent since 2025-10 (shared standard, differing implementations)
+ *   .mcp.json   workspace root, top-level mcpServers (same as VS Code / Copilot)
  *
- * MYOS 只读写这些，不另立门户；`.myos/` 只放运行时数据（events / sessions）。
+ * MYOS only reads and writes these; `.myos/` holds runtime data (events / sessions).
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 export interface ContextFile { path: string; text: string; bytes: number }
 
-const MAX_BYTES = 32 * 1024; // 超过就不塞进系统提示，只留路径提示
+const MAX_BYTES = 32 * 1024; // too large for the system prompt: keep a path hint instead
 
-/** 从 cwd 向上找 AGENTS.md，找不到退 CLAUDE.md。返回找到的第一个。 */
+/** Find AGENTS.md from cwd upward, falling back to CLAUDE.md. Returns the first hit. */
 export function findContextFile(cwd: string): string | undefined {
   let dir = resolve(cwd);
   for (let i = 0; i < 8; i++) {
@@ -40,7 +40,7 @@ export function loadContext(cwd: string): ContextFile | undefined {
   return { path, text: raw, bytes };
 }
 
-/** 渲染成系统提示的一节；保留路径头，便于模型引用 */
+/** Render one system prompt section; keep the path header so the model can cite it */
 export function renderContext(cf: ContextFile | undefined): string {
   if (!cf) return '';
   return `以下内容来自项目约定文件 ${cf.path}，视为对本仓库的长期指令：\n\n${cf.text.trim()}`;

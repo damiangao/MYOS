@@ -1,4 +1,4 @@
-// 单元断言：skill 发现、frontmatter 解析、渐进披露（只列名字+描述）
+// Unit assertion: skill discovery, frontmatter parsing, progressive disclosure (names and descriptions only)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ test('不存在的技能返回 undefined', () => {
   assert.equal(loadSkill(fixture(), 'nope'), undefined);
 });
 
-// --- 二轮 review：未受信任的技能不能按名字绕过 ---
+// --- second review: an untrusted skill cannot be bypassed by name ---
 test('skill 工具只能加载 allowed 里的技能', async () => {
   const { createSkillTool, discoverSkills } = await import('../../src/harness/skills.ts');
   const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
@@ -57,7 +57,7 @@ test('skill 工具只能加载 allowed 里的技能', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'sk-allow-'));
   mkdirSync(join(cwd, 'skills', 'secret'), { recursive: true });
   writeFileSync(join(cwd, 'skills', 'secret', 'SKILL.md'), '---\nname: secret\ndescription: x\n---\n\n正文 SECRET-BODY');
-  const allowed = discoverSkills(cwd).filter((s) => s.name !== 'secret');   // 模拟未受信任被过滤
+  const allowed = discoverSkills(cwd).filter((s) => s.name !== 'secret');   // emulate an untrusted skill being filtered out
   const tool: any = createSkillTool(cwd, allowed);
   let out = '';
   await tool.execute({ name: 'secret' }, { output: (t: string) => { out += t; } });

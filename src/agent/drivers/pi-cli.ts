@@ -1,4 +1,4 @@
-/** pi CLI driver（--mode json）。所有 pi 专有的东西都在这个文件里。 */
+/** pi CLI driver (--mode json). Everything pi-specific lives in this file. */
 import { spawn } from 'node:child_process';
 import { mapPiStream, splitJsonl } from '../../adapters/pi.ts';
 import type { AgentDriver, DriverResult, DriverRunOptions } from '../driver.ts';
@@ -21,7 +21,7 @@ export const piCliDriver: AgentDriver = {
     const records: any[] = [];
     const timer = o.timeoutMs ? setTimeout(() => child.kill('SIGTERM'), o.timeoutMs) : undefined;
 
-    // pi 文档：严格按 LF 切分，readline 会把 U+2028/U+2029 误认成行边界
+    // pi docs: split strictly on LF; readline mistakes U+2028/U+2029 for line breaks
     let buf = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {

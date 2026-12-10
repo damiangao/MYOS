@@ -1,4 +1,4 @@
-// 单元断言：区间并集与覆盖率（不许求和导致 >100%）
+// Unit assertion: interval union and coverage (summing must never exceed 100%)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mergeIntervals, totalMs, subtractIntervals, computeCoverage } from '../../src/eval/coverage.ts';
@@ -23,7 +23,7 @@ test('扣除重叠部分', () => {
 
 test('MYOS 与外部重叠时，外部不重复计入分母', () => {
   const myos = [{ start: t0, end: t0 + 2 * H }];
-  const external = [{ start: t0 + H, end: t0 + 3 * H }]; // 重叠 1h，独有 1h
+  const external = [{ start: t0 + H, end: t0 + 3 * H }]; // 1h overlapping, 1h exclusive
   const r = computeCoverage(myos, external);
   assert.equal(r.days[0].myosMs, 2 * H);
   assert.equal(r.days[0].externalMs, 1 * H);

@@ -1,8 +1,8 @@
 /**
- * 项目级 home（spec/layout.md）。
+ * Per-project home (spec/layout.md).
  *
- * 为什么不一锅端：全局 `~/.myos` 会让所有项目的 chat 共享同一个 conversation——
- * A 项目的上下文会污染 B 项目。按 cwd 分目录，会话天然隔离，`myos ls` 也有东西可列。
+ * Why not one shared home: a global `~/.myos` would make every project share one conversation,
+ * so project A's context pollutes project B. Splitting by cwd isolates sessions and gives `myos ls` something to list.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { uuidv7 } from '@earendil-works/pi-ai';
@@ -13,7 +13,7 @@ export function baseDir(): string {
   return process.env.MYOS_HOME ?? join(homedir(), '.myos');
 }
 
-/** 绝对路径 → 目录名；保持可读，便于人肉排查 */
+/** Absolute path to a directory name; stays readable for human debugging */
 export function slugOf(cwd: string): string {
   return resolve(cwd).replace(/^\/+/, '').replace(/[^A-Za-z0-9._-]+/g, '-');
 }
@@ -25,18 +25,18 @@ export function projectHome(cwd: string): string {
 }
 
 /**
- * 会话身份是**一串 id**，不是递增序号。
+ * Session identity is **an id string**, not an incrementing number.
  *
- * 为什么：序号 `#3` 只在同一个项目里唯一，一旦要跨目录/跨机器引用就撞车；
- * pi 用 UUIDv7、Claude Code 用 UUID。这里取 uuidv7 的前 8 位十六进制——
- * 够短、能按时间大致排序、也能在命令行里手打。
+ * Why: `#3` is unique only within one project, so cross-directory or cross-machine references collide;
+ * pi uses UUIDv7, Claude Code uses UUID. Here we take the last 8 hex chars of a uuidv7:
+ * short enough to type, and roughly time-ordered.
  */
 export function newSessionId(): string {
-  // 取**尾部**而不是开头：uuidv7 前 8 位是时间高位，同一毫秒内生成会撞号（实测分叉拿到了和原会话一样的 id）
+  // Take the **tail**, not the head: uuidv7's first 8 chars are the high time bits, so two ids created in the same millisecond collide (a fork once reused the parent id).
   return uuidv7().replace(/-/g, '').slice(-8);
 }
 
-/** 当前会话 id：`--new` 时换一个新的。会话 = 一个 sqlite 文件，落盘可见、可备份、可删 */
+/** Current session id; `--new` switches to a fresh one. A session is a row in the shared store: visible, backupable, deletable */
 export function currentSession(home: string): string | undefined {
   const f = join(home, 'harness', 'current');
   if (!existsSync(f)) return undefined;
@@ -49,23 +49,23 @@ export function setCurrentSession(home: string, id: string): void {
   writeFileSync(join(home, 'harness', 'current'), id);
 }
 
-/** 已存在的会话 id（按修改时间，旧 → 新）。老的纯数字序号也算合法 id */
+/** Existing session ids (oldest first by mtime). Legacy numeric ids are still valid */
 export function listSessions(home: string): string[] {
   return listSessionInfo(home).map((s) => s.id).reverse();
 }
 
-/** 项目级共享存储：所有新会话都在这个文件里（durable 的会话可以在其中分叉） */
+/** Per-project shared store: every new session lives here, so durable conversations can be forked **/
 export function storeDbPath(home: string): string {
   return join(home, 'harness', 'store.sqlite');
 }
 
 export interface SessionRecord {
-  /** 对外 id（uuidv7 前 8 位，用户可见/可输入） */
+  /** Public id (last 8 chars of a uuidv7; user visible and typeable) */
   id: string;
-  /** durable 内部的会话号 */
+  /** durable's internal conversation number */
   convId: number;
   createdAt: number;
-  /** 从哪个会话分叉来的（/fork、/clone） */
+  /** Parent session this was forked from (/fork, /clone) */
   parent?: string;
 }
 
@@ -94,7 +94,7 @@ function writeIndex(home: string, idx: SessionIndex): void {
   writeFileSync(indexPath(home), JSON.stringify(idx, null, 2));
 }
 
-/** 记一个会话（id 由调用方生成，convId 来自 durable） */
+/** Record a session (the id comes from the caller, convId from durable) */
 export function recordSession(home: string, rec: Omit<SessionRecord, 'createdAt'> & { createdAt?: number }): SessionRecord {
   const idx = readIndex(home);
   const full: SessionRecord = { createdAt: Date.now(), ...rec };
@@ -107,21 +107,21 @@ export function findSession(home: string, id: string): SessionRecord | undefined
   return readIndex(home).sessions.find((s) => s.id === id);
 }
 
-/** 老版本：一会话一个 sqlite 文件。仍然可读，用于兼容升级前的会话 */
+/** Legacy layout: one sqlite file per session. Still readable, for sessions created before the upgrade */
 export function legacyDbPath(home: string, id: string): string | undefined {
   const f = join(home, 'harness', `session-${id}.sqlite`);
   return existsSync(f) ? f : undefined;
 }
 
-/** 会话列表（带修改时间），供 `/resume` 选择用 */
+/** Session list with mtimes, used by the `/resume` picker */
 export function listSessionInfo(home: string): { id: string; mtimeMs: number }[] {
   const out = new Map<string, number>();
-  // 新模型：索引里的会话（时间取 store.sqlite 的 mtime 做兜底）
+  // New layout: sessions from the index (store.sqlite's mtime as the time fallback)
   const idx = readIndex(home);
   const store = storeDbPath(home);
   const storeMtime = existsSync(store) ? statSync(store).mtimeMs : 0;
   for (const s of idx.sessions) out.set(s.id, storeMtime || s.createdAt);
-  // 老模型：session-<id>.sqlite
+  // Legacy layout: session-<id>.sqlite
   const dir = join(home, 'harness');
   if (existsSync(dir)) {
     for (const f of readdirSync(dir)) {
@@ -134,7 +134,7 @@ export function listSessionInfo(home: string): { id: string; mtimeMs: number }[]
   return [...out.entries()].map(([id, mtimeMs]) => ({ id, mtimeMs })).sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
-/** 会话名（配置项：不进事件流）。返回新名字或 undefined */
+/** Session name (configuration, not part of the event stream) */
 export function setSessionName(home: string, id: string, name: string | undefined): void {
   const f = join(home, 'harness', `session-${id}.meta.json`);
   const cur = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
@@ -151,19 +151,19 @@ export function getSessionName(home: string, id: string): string | undefined {
 
 export interface SessionSummary {
   id: string;
-  /** 用户起的名字（/name） */
+  /** Name given by the user (/name) */
   name?: string;
-  /** 这个会话的第一句话（事件流里的 task_input） */
+  /** The session's first prompt (a task_input in the event stream) */
   firstText?: string;
-  /** 最后一次活动时间 */
+  /** Last activity time */
   lastUsedAt: number;
   runs: number;
 }
 
 /**
- * 会话摘要：**从事件流算出来**，不新增任何状态文件。
- * `run.started` 里记了会话 id；首条 task_input 就是"这个会话在聊什么"。
- * 老会话（事件里没有 session 字段）退回文件 mtime，只是没有预览文本。
+ * Session summaries: **computed from the event stream**, with no extra state files.
+ * `run.started` carries the session id; the first task_input is what the session is about.
+ * Legacy sessions without that field fall back to file mtime and simply have no preview text.
  */
 export function sessionSummaries(home: string): SessionSummary[] {
   const dir = join(home, 'events');
@@ -199,7 +199,7 @@ export function sessionSummaries(home: string): SessionSummary[] {
   return [...byId.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt);
 }
 
-/** 新建会话 id 并设为当前 */
+/** Create a session id and make it current */
 export function bumpSession(home: string): string {
   const id = newSessionId();
   setCurrentSession(home, id);
@@ -207,8 +207,8 @@ export function bumpSession(home: string): string {
 }
 
 /**
- * 把用户输入解析成会话 id：完整 id、唯一前缀、或 `#` 前缀都接受。
- * 找一个不区分大小写；歧义时返回候选，让调用方报错而不是猜。
+ * Resolve user input to a session id: full id, unique prefix, or a `#` prefix.
+ * Matching is case-insensitive; ambiguous input returns the candidates so the caller can report, not guess.
  */
 export function resolveSession(home: string, query: string): { id?: string; ambiguous?: string[] } {
   const q = query.trim().replace(/^#/, '').toLowerCase();
@@ -227,8 +227,8 @@ export function sessionDbPath(home: string, id: string): string {
 }
 
 /**
- * run 落在哪个 home。`myos ls` 列出的 run 都在项目目录下，
- * 只查全局 `~/.myos` 会「列得出、打不开」（review #9）。
+ * Which home a run lives in. Every run `myos ls` lists is under a project directory,
+ * so looking only in the global `~/.myos` lists runs that cannot be opened (review #9).
  */
 export function locateRun(id: string, opts: { home: string; cwd: string; base?: string }): string | undefined {
   const base = opts.base ?? baseDir();

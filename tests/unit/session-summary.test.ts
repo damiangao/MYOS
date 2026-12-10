@@ -1,4 +1,4 @@
-// 会话摘要从事件流算：首句话 + 最后活动，不新增状态文件
+// Session summaries come from the event stream: first prompt plus last activity, with no new state files
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ function home() {
 
 test('首句话与最后活动都从事件流算出来', () => {
   const h = home();
-  // 两个会话各自一个 sqlite（摘要只看有没有文件）
+  // two sessions, one sqlite each (summaries only check whether files exist)
   writeFileSync(join(h, 'harness', 'session-aaaa1111.sqlite'), '');
   writeFileSync(join(h, 'harness', 'session-bbbb2222.sqlite'), '');
   const ev = (lines: any[]) => lines.map((l) => JSON.stringify(l)).join('\n') + '\n';

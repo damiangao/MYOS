@@ -1,4 +1,4 @@
-/** 从各类来源收集活跃区间（coverage 的输入） */
+/** Collect active intervals from every source (coverage input) */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ function tsOf(x: unknown): number | undefined {
   return Number.isNaN(t) ? undefined : t;
 }
 
-/** MYOS：所有项目 home 下 run.started → run.finished */
+/** MYOS: run.started to run.finished across every project home */
 export function myosIntervals(baseDir: string): Interval[] {
   const root = join(baseDir, 'projects');
   if (!existsSync(root)) return [];
@@ -30,8 +30,8 @@ export function myosIntervals(baseDir: string): Interval[] {
 }
 
 /**
- * 把一个会话文件的整段 [首,末] 按间隔切开：超过 gapMs 没动作就不算在工作。
- * 不切会导致「一个跨 20 小时的会话 = 20 小时工作」，外部时长虚高、覆盖率被压到 0。
+ * Split a session's [first, last] span at gaps: a pause longer than gapMs is not working time.
+ * Without the split, a 20-hour session counts as 20 hours of work, inflating the denominator and crushing coverage.
  */
 export function splitByGap(timestamps: number[], gapMs = 30 * 60_000): Interval[] {
   const ts = [...new Set(timestamps)].sort((a, b) => a - b);
@@ -46,7 +46,7 @@ export function splitByGap(timestamps: number[], gapMs = 30 * 60_000): Interval[
   return out;
 }
 
-/** 外部：某个会话目录下每个 jsonl 文件的活跃窗口（按间隔切分后的全部片段） */
+/** External: active windows of each jsonl file in a session directory (all split segments) */
 export function sessionDirsIntervals(dirs: string[], sinceMs: number): Interval[] {
   const out: Interval[] = [];
   for (const d of dirs) {

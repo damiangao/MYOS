@@ -1,4 +1,4 @@
-// @path 提及：带内容、有上限、二进制跳过，且记录带了哪些文件
+// @path mentions: content included, bounded, binary skipped, and the files recorded
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, writeFileSync } from 'node:fs';

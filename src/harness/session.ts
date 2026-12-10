@@ -1,9 +1,9 @@
 /**
- * 长驻会话：一次打开 Harness，多次提问。
+ * Long-lived session: open the Harness once, ask many times.
  *
- * 为什么需要：`runInHarness` 每次调用都开一次 sqlite、重建 registry。
- * 一次性命令无所谓，但 TUI 里每说一句话都重开一次就明显卡。
- * 顺带还掉了「一次 recipe 开 N 次 Harness」那笔债。
+ * Why: `runInHarness` opens sqlite and rebuilds the registry on every call.
+ * Acceptable for one-shot commands, but reopening per message makes the TUI visibly lag.
+ * It also pays off the "one Harness per recipe node" debt.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -34,10 +34,12 @@ export interface OpenSessionOptions {
   instructions?: string;
   policy?: HarnessPolicy;
   compaction?: { reserveTokens?: number; keepRecentTokens?: number; backgroundTokens?: number; enabled?: boolean };
-  /** 会话 id（默认 currentSession，没有就新建一个）。
-   *  一次性运行传自己的 id，不污染 TUI 的聊天会话。 */
+  /**
+   * Session id (defaults to currentSession, creating one when absent).
+   * One-shot runs pass their own id so the TUI chat session stays clean.
+   */
   id?: string;
-  /** 项目信任覆盖（--approve / --no-approve）；省略时按 trust.json 或默认拒绝 */
+  /** Project trust override (--approve / --no-approve); otherwise trust.json or deny by default */
   approve?: boolean;
   noApprove?: boolean;
 }
@@ -45,13 +47,13 @@ export interface OpenSessionOptions {
 export interface AskOptions {
   onProgress?: (p: Progress) => void;
   signal?: AbortSignal;
-  /** 单轮超时；到点中止并记 status='timeout'（默认 180s，等于「别无限等」） */
+  /** Per-turn timeout; aborts and records status='timeout' (default 180s: never wait forever) */
   timeoutMs?: number;
-  /** 本轮通过 `@path` 带进来的文件（记进事件，轨迹要能看出当时读了什么） */
+  /** Files brought in via `@path` this turn (recorded so the trajectory shows what was read) */
   files?: string[];
-  /** 本轮带的图片（走 image content，不进文本） */
+  /** Images attached this turn (sent as image content, never text) */
   images?: { path: string; mimeType: string; data: string }[];
-  /** 只有第一次提问该带记忆（spec/memory.md §1） */
+  /** Only the first prompt carries memory (spec/memory.md §1) */
   memory?: MemoryProvider;
 }
 
@@ -63,14 +65,14 @@ export interface AskResult {
   usage: unknown;
 }
 
-/** 会话累计用量 + 上下文占用，给底部状态行用 */
+/** Session-wide usage plus context fill, for the footer */
 export interface SessionStats {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
   cost: number;
-  /** 上一次请求实际占用的上下文（input + cacheRead + output） */
+  /** Context actually used by the last request (input + cacheRead + output) */
   contextTokens: number;
   contextWindow: number;
   autoCompact: boolean;
@@ -82,20 +84,25 @@ export interface HistoryItem {
 }
 
 export interface HarnessSession {
-  /** 这个会话的 id */
+  /** This session's id */
   readonly id: string;
   ask(input: string, o?: AskOptions): Promise<AskResult>;
   settings(): Promise<Pick<Agent, 'model' | 'thinkingLevel'>>;
-  /** 已提交的对话（旧 → 新），用于 resume 后把上下文显示回界面 */
+  /** Committed conversation (oldest first) replayed into the UI after a resume */
   history(limit?: number): Promise<HistoryItem[]>;
-  /** 累计用量与上下文占用（底部状态行） */
+  /** Cumulative usage and context fill (footer) */
   stats(): Promise<SessionStats>;
-  /** 手动压缩（durable 的 compact；摘要异步落地） */
+  /** Manual compaction (durable's compact; the summary lands asynchronously) */
   compact(instructions?: string): Promise<void>;
-  /** 最后一条回答的正文（/copy 用） */
+  /** Text of the last answer (for /copy) */
   lastAnswer(): Promise<string | undefined>;
-  /** 从当前会话的某条用户消息分叉出新会话，返回新会话的对外 id */
+  /** Fork a new session from one user message and return the new public id */
   forkAt(entryId?: string): Promise<string>;
+  /**
+   * Side question (Claude Code's `/btw`): answer a question from the current context
+   * **without writing history or consuming later context**. One direct model call.
+   */
+  sideQuestion(question: string, opts?: { signal?: AbortSignal }): Promise<string>;
   configure(change: Pick<AgentChange, 'model' | 'thinkingLevel'>): Promise<void>;
   close(): Promise<void>;
 }
@@ -112,8 +119,8 @@ function textOf(content: unknown): string {
 
 export async function openSession(o: OpenSessionOptions): Promise<HarnessSession> {
   const store = new EventStore(o.home);
-  // 会话身份：对外是哈希 id，对内是 durable 的会话号（存在 sessions.json 索引里）。
-  // 没有索引但有 session-<id>.sqlite 的，是升级前的老会话，直接开那个文件。
+  // Session identity: a public hash id mapped to durable's conversation number in sessions.json.
+  // An id with no index entry but a session-<id>.sqlite is pre-upgrade; open that file directly.
   let id = o.id ?? currentSession(o.home) ?? bumpSession(o.home);
   const legacy = legacyDbPath(o.home, id);
   const ctxFile = loadContext(o.cwd);
@@ -124,8 +131,8 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     ...o.policy,
     cwd: o.cwd,
     trustProjectSkills: !trust.hasProtected || trust.granted,
-    // STATE.md 是会话级静态内容：进系统提示（保缓存），不进用户消息里
-    // （早前放进用户消息，导致 resume 回放时整段 STATE 淹没真正的提问）
+    // STATE.md is static per session: it belongs in the system prompt (cache-friendly), not the user message
+    // (it used to ride in the user message, so a replay drowned the real prompt in STATE text)
     rules: [projectRules, state ? renderState(state).replace(/\n+$/, '') : '', o.policy?.rules ?? '']
       .filter(Boolean).join('\n\n'),
   };
@@ -147,14 +154,14 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   const agentInit = { model: o.model, thinkingLevel: o.thinkingLevel, extensions, instructions: o.instructions };
   let conv: any;
   if (legacy) {
-    // 老文件：里面只有一个 root 会话
+    // Legacy file: it holds exactly one root conversation
     conv = await harness.root(BACKGROUND_CONTEXT, { agent: agentInit });
   } else {
     const rec = findSession(o.home, id);
     if (rec) {
       conv = await harness.conversation(rec.convId as any, BACKGROUND_CONTEXT);
       if (!conv) {
-        // 索引在但存储里没有（store 被删过）：当作新会话重建，别让用户卡死
+        // Indexed but missing from storage (store was deleted): rebuild as a new session rather than dead-end
         conv = await harness.createConversation({ ownership: 'independent', agent: agentInit } as any, BACKGROUND_CONTEXT);
         recordSession(o.home, { id, convId: Number(conv.id) });
       }
@@ -163,7 +170,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       recordSession(o.home, { id, convId: Number(conv.id) });
     }
   }
-  // 已有会话保留原设置。校正旧版本曾写入的不受支持的档位。
+  // Existing sessions keep their settings; clamp a level an older version wrote that the model rejects.
   const saved = await conv.agent(BACKGROUND_CONTEXT);
   const model = saved.model && o.models.getModel(saved.model.provider, saved.model.modelId);
   if (model) {
@@ -172,7 +179,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   }
 
   let pendingExport: Promise<unknown> | null = null;
-  /** 最近一次响应的 usage：用来算上下文占用 */
+  /** Usage of the latest response, used to compute context fill */
   let lastUsage: any;
   let cumulativeCost = 0;
   let otelWarned = false;
@@ -188,13 +195,13 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         const shown = (it?.data as any)?.text;
         if (typeof shown === 'string' && shown.trim()) {
           out.push({ role: 'user', text: shown.trim() });
-          continue;   // 有显示文本就不再从 model 里取，避免把注入内容当提问
+          continue;   // with display text present, skip the model copy so injections never read as prompts
         }
         for (const m of (it?.model ?? [])) {
           const role = m?.role === 'user' ? 'user' : m?.role === 'assistant' ? 'assistant' : undefined;
           if (!role) continue;
           const text = textOf(m.content).trim();
-          // 工具轮、空回复不占界面：只显示人和模型的正文
+          // Tool rounds and empty replies stay out of the UI: only human and model text is shown
           if (!text) continue;
           out.push({ role, text });
         }
@@ -241,7 +248,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       let aborted = false;
       let timedOut = false;
       const onAbort = () => { aborted = true; void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
-      // 没有超时的 agent 会「永远思考中」：用户分不清是慢、是卡、还是已经死了
+      // An agent without a timeout "thinks forever": users cannot tell slow from stuck from dead
       const timeoutMs = opts.timeoutMs ?? 180_000;
       const timer = setTimeout(() => {
         timedOut = true;
@@ -257,10 +264,10 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         if (p.kind === 'tool') emit({ type: 'tool.called', payload: { name: p.name } });
         opts.onProgress?.(p);
       };
-      // 始终挂 watch：工具调用是可观测性的一部分，与是否有进度回调无关
+      // The watch is always attached: tool calls are observability, with or without a progress callback
       const stopWatch = await watchProgress(conv, BACKGROUND_CONTEXT, onProgress);
 
-      // 本轮之前的最新条目：扫描时到这里就停，否则会把上一轮的工具算到这一轮
+      // Newest entry before this turn: scanning stops there, so the previous turn's tools stay out
       let sinceId: string | undefined;
       try {
         const before: any = await conv.entries({ order: 'descending' } as any, 1, undefined, BACKGROUND_CONTEXT);
@@ -270,8 +277,8 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       let status: AskResult['status'] = 'ok';
       let answer = '';
       try {
-        // entry.data 是「转写里显示的东西」：只放用户原话，模型消息仍带召回前缀
-        // 有图片时 content 必须是内容块数组（pi-ai 的 UserMessage.content 支持 string | 块数组）
+        // entry.data is what the transcript shows: the user's own words, while the model message keeps the recall prefix
+        // With images, content must be a block array (pi-ai's UserMessage.content accepts string or blocks)
         const content = opts.images?.length
           ? [
               ...(prefix + input ? [{ type: 'text' as const, text: prefix + input }] : []),
@@ -297,7 +304,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
           const entry: any = await conv.commit((tx: any) => tx.entry(AssistantEntry, settled.answer), BACKGROUND_CONTEXT);
           const msgs: any[] = entry?.model ?? [];
           const last = msgs[msgs.length - 1] ?? {};
-          // 这一轮用了哪些工具：从 assistant 消息的 toolCall 块里取
+          // Tools used this turn, taken from toolCall blocks in the assistant message
           const toolsUsed = (Array.isArray(last.content) ? last.content : [])
             .filter((b: any) => b?.type === 'toolCall')
             .map((b: any) => String(b.name ?? ''));
@@ -306,7 +313,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
             status = 'failed';
             emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: 'empty_answer', stop_reason: last.stopReason } });
           } else {
-            // 成本：目录里的单价 × 本次 usage（pi-ai 的 calculateCost）
+            // Cost: catalog prices times this response's usage (pi-ai's calculateCost)
             const active = last.provider && last.model
               ? o.models.getModel(last.provider, last.model)
               : undefined;
@@ -338,8 +345,8 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       clearTimeout(timer);
       if (stopWatch) await stopWatch();
 
-      // 工具调用：watch 只能看到"进行中的工具轮"，快的工具（grep/find/ls）常在两次提交之间结束。
-      // 所以补一次转写扫描——从本轮新增的条目里取 toolCall，保证"这轮用了什么"一定有条目。
+      // Tool calls: the watch only sees "tool rounds in flight"; fast tools (grep/find/ls) finish between commits.
+      // A transcript scan fills the gap, reading toolCalls from entries added this turn so the record always exists.
       try {
         const page: any = await conv.entries({ order: 'descending' } as any, 30, undefined, BACKGROUND_CONTEXT);
         const items: any[] = page?.items ?? page?.entries ?? [];
@@ -348,8 +355,8 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         for (const c of calls) {
           if (emitted.has(c.name)) continue;
           emit({ type: 'tool.called', payload: { name: c.name, args: c.args, source: 'transcript' } });
-          // 快工具（grep/find/ls）常在两次进度回调之间就结束，watch 抓不到；
-          // 这里补一次，保证界面上也能看见它调过什么，而不是只有事件里有
+          // Fast tools (grep/find/ls) often finish between progress callbacks and the watch misses them;
+          // this second pass makes them visible in the UI instead of only in events
           opts.onProgress?.({ kind: 'tool', name: c.name, args: c.args });
         }
       } catch { /* 读不到转写不影响主流程 */ }
@@ -357,14 +364,14 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       const usage = await harness.usage(BACKGROUND_CONTEXT);
       emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
 
-      // 旁路导出：配了 OTEL 端点才发；失败只记一条 stderr 提示，绝不影响主流程
+      // Side-channel export: sent only with an OTEL endpoint configured; failures print one stderr line and never affect the run
       const otlp = configFromEnv();
       if (otlp) {
-        // 不 await：端点慢时会白等一个超时（默认 3s/轮）。close 时再等它收尾。
+        // Not awaited: a slow endpoint would add one timeout per turn (3s default). close() waits for it.
         pendingExport = exportTraces(events, otlp).catch((e) => ({ ok: false, error: String(e) })) as Promise<any>;
         void pendingExport.then((r: any) => {
-          // 之前只在 MYOS_OTEL_VERBOSE=1 时才说，结果「没连上」可以一直没人知道。
-          // 现在每个会话最多提示一次，且带上后端给的原因。
+          // It used to speak only under MYOS_OTEL_VERBOSE=1, so "never connected" stayed invisible.
+          // Now each session warns at most once, including the backend's reason.
           if (r && r.ok === false && !otelWarned) {
             otelWarned = true;
             process.stderr.write(`[otel] 导出失败：${r.error}（后端可能没收到，用 MYOS_OTEL_VERBOSE=1 看更多）\n`);
@@ -375,11 +382,23 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       return { run_id, status, answer, events, usage };
     },
 
+    async sideQuestion(question: string, opts: { signal?: AbortSignal } = {}) {
+      const { model } = await conv.agent(BACKGROUND_CONTEXT);
+      if (!model) throw new Error('没有可用模型');
+      const active = o.models.getModel(model.provider, model.modelId);
+      if (!active) throw new Error(`模型不可用：${model.provider}/${model.modelId}`);
+      const view: any = await conv.context(BACKGROUND_CONTEXT);
+      const messages = [...(view?.messages ?? []), { role: 'user' as const, content: question }];
+      // Direct model call, no durable submit: the answer returns to the caller and is never stored
+      const msg = await o.models.completeSimple(active, { messages } as any, opts.signal ? { signal: opts.signal } as any : undefined);
+      return textOf(msg?.content).trim();
+    },
+
     async forkAt(entryId?: string) {
       const page: any = await conv.entries({ order: 'ascending' } as any, 200, undefined, BACKGROUND_CONTEXT);
       const items: any[] = page?.items ?? page?.entries ?? [];
       const userEntries = items.filter((it: any) => (it.model ?? []).some((m: any) => m?.role === 'user'));
-      // 不给条目就用最后一处用户消息（= 从这里分出新的分支）
+      // Without an entry id the last user message is used, branching from there
       const at = entryId ?? userEntries[userEntries.length - 1]?.id;
       if (!at) throw new Error('这个会话还没有可分叉的消息');
       const forked = await conv.fork(at, { ownership: 'independent' } as any, BACKGROUND_CONTEXT);
@@ -414,7 +433,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         input += u?.input ?? 0; output += u?.output ?? 0;
         cacheRead += u?.cacheRead ?? 0; cacheWrite += u?.cacheWrite ?? 0;
       }
-      // harness 记的 cost 依赖模型自带价目；
+      // The cost harness records depends on prices carried by the model;
       for (const u of Object.values(sum?.models ?? {}) as any[]) cost += u?.cost?.total ?? 0;
       const last = lastUsage ?? {};
       return {

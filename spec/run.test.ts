@@ -1,7 +1,7 @@
-// assert: 三节点 recipe 跑出 >= 4 条事件，且 seq 在 run 内严格递增
-// assert: 节点按依赖顺序执行（echo -> upper -> echo）
-// assert: out 正确投影到最终状态
-// assert: 未注册的 impl 让 run 失败并记 node.failed
+// assert: a three-node recipe emits at least 4 events with strictly increasing seq within the run
+// assert: nodes run in dependency order (echo -> upper -> echo)
+// assert: out projects the final state correctly
+// assert: an unregistered impl fails the run and records node.failed
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -33,7 +33,7 @@ test('三节点按依赖顺序执行', async () => {
 
 test('未注册 impl 让 run 失败', async () => {
   const home = mkdtempSync(join(tmpdir(), 'myos-run2-'));
-  // 注意：不能用模板字符串——recipe 里的 ${a} 会被 JS 当成插值
+  // Note: no template literals here; JS would interpolate the recipe's ${a}
   const src = [
     'recipe: 1',
     'id: broken',

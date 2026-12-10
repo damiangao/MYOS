@@ -1,4 +1,4 @@
-// 图片真的以 image content 进到模型请求里（用 faux 捕获 context）
+// Images really reach the model request as image content (faux captures the context)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, writeFileSync } from 'node:fs';

@@ -1,6 +1,6 @@
 /**
- * judge：用模型按 rubric 打分（spec/rubrics.md §5）。
- * 铁律：每条判定必须带 evidence_refs，且只能引用给定的证据 id；引不到的一律丢弃并计数。
+ * judge: score with a model against a rubric (spec/rubrics.md §5).
+ * Hard rule: every verdict carries evidence_refs, and only given evidence ids; anything else is dropped and counted.
  */
 import type { Models } from '@earendil-works/pi-ai';
 import type { ModelRef } from '../harness/profile.ts';
@@ -11,11 +11,11 @@ export interface Artifact { id: string; kind: string; content: string }
 
 export interface JudgeResult {
   verdicts: Verdicts;
-  dropped: number;              // 无效判定数（无证据 / 未知条目 / 非法值）
+  dropped: number;              // Invalid verdicts (no evidence / unknown item / illegal value)
   raw: string;
   ok: boolean;
   error?: string;
-  /** 本次打分的 token 用量，供预算记账（金额按 profile 价目表算） */
+  /** Tokens used by this scoring run, for budget bookkeeping (money from the profile price list) */
   tokens?: number;
 }
 
@@ -59,8 +59,8 @@ export function parseJudgeOutput(raw: string, rubric: Rubric, allowedEvidence: S
     const value = (v?.v ?? v?.value) as Verdict;
     const refs: string[] = Array.isArray(v?.e) ? v.e : Array.isArray(v?.evidence_refs) ? v.evidence_refs : [];
     if (!ids.has(itemId) || !VALUES.includes(value)) { dropped += 1; continue; }
-    if (value !== 'unknown' && refs.length === 0) { dropped += 1; continue; }        // 无证据
-    if (refs.some((r) => !allowedEvidence.has(r))) { dropped += 1; continue; }        // 编造来源
+    if (value !== 'unknown' && refs.length === 0) { dropped += 1; continue; }        // no evidence
+    if (refs.some((r) => !allowedEvidence.has(r))) { dropped += 1; continue; }        // fabricated source
     verdicts[itemId] = { value, evidence_refs: refs };
   }
   return { verdicts, dropped, raw, ok: true };

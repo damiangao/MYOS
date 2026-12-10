@@ -1,5 +1,5 @@
-// mocks: 无 —— 真实模型（默认 skip）
-// proves: 中断走 conversation.abort()，run.finished 记 aborted，事件不丢
+// mocks: none - real model (skipped by default)
+// proves: abort goes through conversation.abort(), run.finished records aborted, events are not lost
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';

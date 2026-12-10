@@ -1,4 +1,4 @@
-/** recipe 解析与校验。纯函数，不做 IO（spec/layout.md §4）。 */
+/** Recipe parsing and validation. Pure functions, no IO (spec/layout.md §4). */
 import YAML from 'yaml';
 import {
   TOP_LEVEL, NODE_FIELDS, ValidationError,
@@ -142,7 +142,7 @@ function findCycle(ids: string[], deps: Map<string, Set<string>>): string[] | nu
   return null;
 }
 
-/** 由 recipe 计算出节点依赖（流由引用推导，spec/recipe-format.md §4） */
+/** Derive node dependencies from the recipe (data flow follows references, spec/recipe-format.md §4) */
 export function dependenciesOf(r: Recipe): Map<string, Set<string>> {
   const writers = new Map<string, string>();
   for (const n of r.nodes) for (const o of n.outputs) writers.set(o, n.id);

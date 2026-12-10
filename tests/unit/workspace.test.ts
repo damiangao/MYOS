@@ -1,4 +1,4 @@
-// 单元断言：AGENTS.md 查找与兜底
+// Unit assertion: AGENTS.md lookup and fallback
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';

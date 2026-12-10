@@ -1,4 +1,4 @@
-// 单元断言：转写 → 工具调用（review #8 + #12）。纯函数，不碰模型、不碰磁盘。
+// Unit assertion: transcript to tool calls (review #8 + #12). Pure, no model and no disk.
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { toolCallsFrom, toolNamesOf } from '../../src/harness/transcript.ts';
@@ -16,7 +16,7 @@ test('只取本轮新增：sinceId 之前的条目全部忽略', () => {
 
 test('没有边界时会取到全部（旧行为，保留兼容）', () => {
   const entries = [entry('e2', ['grep']), entry('e1', ['read'])];
-  // 倒序输入 → 正序输出
+  // newest-first input -> oldest-first output
   assert.deepEqual(toolNamesOf(toolCallsFrom(entries)), ['read', 'grep']);
 });
 

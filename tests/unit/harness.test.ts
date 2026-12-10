@@ -1,6 +1,6 @@
-// mocks: 模型（faux provider）—— 不发网络请求、不消耗真实 token
-// proves: harness 装配与事件桥正确（run.started/node.*/run.finished + usage）；
-//         不证明真实模型行为（那属于 integration）
+// mocks: model (faux provider) - no network, no real tokens
+// proves: harness assembly and the event bridge are correct (run.started/node.*/run.finished plus usage);
+// does not prove real model behavior (that belongs to integration)
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';
@@ -28,7 +28,7 @@ test('harness 跑一次并落事件', async () => {
 
   assert.equal(r.status, 'ok');
   const types = r.events.map((e) => e.type);
-  // task_input 事件是 2026-12-09 新增的（myos ls 依赖它显示「上次在做什么」）
+  // the task_input event was added 2026-12-09 (myos ls uses it to show what the last run was doing)
   assert.deepEqual(types, ['run.started', 'judgment.recorded', 'node.started', 'node.succeeded', 'run.finished']);
   assert.equal((r.events[1].payload as any).kind, 'task_input');
   assert.match(r.answer, /faux/);

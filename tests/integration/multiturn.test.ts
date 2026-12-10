@@ -1,6 +1,6 @@
-// mocks: 无 —— 真实模型（默认 skip）
-// proves: 同一个长驻会话（TUI 用的 openSession）里，第二轮能记住第一轮。
-// 注意：一次性运行（myos chat / runInHarness）**刻意不共享**上下文，见 recipe-agent.test.ts。
+// mocks: none - real model (skipped by default)
+// proves: in one long-lived session (the openSession the TUI uses) the second turn remembers the first.
+// Note: one-shot runs (myos chat / runInHarness) **deliberately do not share** context; see recipe-agent.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';

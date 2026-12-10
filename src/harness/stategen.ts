@@ -1,4 +1,4 @@
-/** 从事件流生成 STATE.md 的机器段（spec/state.md §3） */
+/** Generate the STATE.md machine section from the event stream (spec/state.md §3) */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 

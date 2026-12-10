@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * myos 监督者（spec/self-modification.md §5）。
+ * myos supervisor (spec/self-modification.md §5).
  *
- * 全部要求只有一条：**它不能和它监督的东西一起坏掉。**
- *   - 零依赖：只用 node: 内置模块，不 import 仓库里任何代码
- *   - 单文件：可以整体拷到 ~/.myos/bin/，不随仓库改动而变
- *   - 只做四件事：自检 → 启动 → 判断是否健康 → 崩了就保存现场并回滚
+ * One requirement covers all: **it must not break together with what it supervises.**
+ * - Zero dependencies: only `node:` builtins, importing nothing from the repo
+ * - Single file: copyable to ~/.myos/bin/ and unaffected by repo changes
+ * - Four jobs only: self-check, spawn, judge health, and on a crash save the scene and roll back
  *
- * 用法：node bin/supervise.mjs [--root <repo>] [--] [myos 参数...]
- * 安装：node bin/supervise.mjs --install   → 拷到 ~/.myos/bin/，之后用 ~/.myos/bin/supervise.mjs
+ * Usage: node bin/supervise.mjs [--root <repo>] [--] [myos args...]
+ * Install: node bin/supervise.mjs --install copies it to ~/.myos/bin/, then run ~/.myos/bin/supervise.mjs
  */
 import { spawnSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
@@ -47,29 +47,29 @@ function isGit(root) {
   return git(root, ['rev-parse', '--is-inside-work-tree']).ok;
 }
 
-/** 自检：只跑单元测试（0.5s），太重的会拖慢每次启动 */
+/** Self-check: unit tests only (0.5s); anything heavier slows every launch */
 function selfCheck(root) {
   if (!existsSync(join(root, 'node_modules'))) {
     return { ok: false, detail: `依赖未安装：${join(root, 'node_modules')} 不存在（先 npm i）` };
   }
-  // 注意：node --test 不接受目录参数（会让整个自检误判为失败），必须用 glob
+  // Note: `node --test` does not accept a directory (it would fail the whole self-check); use a glob
   const r = spawnSync(process.execPath, ['--test', 'tests/unit/*.test.ts'], { cwd: root, encoding: 'utf8', timeout: 60_000 });
   if (r.status === 0) return { ok: true };
   return { ok: false, detail: ((r.stdout ?? '') + (r.stderr ?? '')).slice(-1200) };
 }
 
-/** 工作区有没有未提交改动（含未跟踪文件） */
+/** Whether the worktree has uncommitted changes, untracked files included */
 function isDirty(root) {
   const r = git(root, ['status', '--porcelain']);
   return r.ok && r.out.length > 0;
 }
 
 /**
- * 把坏掉的自改**整体隔离**（`git stash -u`）：包含新建文件，且可逆。
+ * Quarantine a broken self-edit wholesale (`git stash -u`): includes new files and is reversible.
  *
- * 为什么不是 checkout lastGood：agent 自改的代码通常还没提交，那时 HEAD === lastGood，
- * 「回滚到 lastGood」等于什么都不做——而这是最常见的崩溃场景。
- * `git diff` 保存现场也漏掉新建文件，所以连现场都留不全。
+ * Why not checkout lastGood: self-edits are usually uncommitted, so HEAD === lastGood and
+ * "roll back to lastGood" does nothing — and that is the most common crash case.
+ * `git diff` also misses new files, so even the scene is incomplete.
  */
 function quarantine(root) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -95,7 +95,7 @@ function saveScene(root) {
   }
 }
 
-/** 只回滚我们自己的代码，不碰用户的其它文件 */
+/** Roll back only our own code, never other files of the user */
 function rollback(root, commit) {
   const paths = ['src', 'profiles', 'package.json'];
   for (const p of paths) {
@@ -143,7 +143,7 @@ async function main() {
   const code = await new Promise((res) => child.on('close', (c, sig) => res(sig ? 130 : (c ?? 1))));
 
   const ranMs = Date.now() - startedAt;
-  // 健康判定：正常退出（0/130）或跑够 30 秒（说明起来了、只是被用户关掉）
+  // Health: a clean exit (0/130) or 30 seconds of runtime (it started; the user closed it)
   const healthy = code === 0 || code === 130 || ranMs > 30_000;
   if (healthy) {
     if (cur) { writeState({ ...state, lastGood: cur, lastGoodAt: new Date().toISOString() }); log(`标记 ${cur} 为可用`); }
@@ -153,7 +153,7 @@ async function main() {
   log(`异常退出 code=${code}，运行 ${(ranMs / 1000).toFixed(1)}s`);
   const patch = saveScene(root);
 
-  // 顺序：先隔离未提交的改动（最常见），再谈按 commit 回滚
+  // Order: quarantine uncommitted changes first (the common case), then consider commit rollback
   if (isDirty(root)) {
     const q = quarantine(root);
     if (q.ok) {
@@ -176,7 +176,7 @@ async function main() {
   return 1;
 }
 
-// 被 import 时只导出函数（便于单测），被直接执行时才跑主流程
+// Exports functions when imported (for tests) and runs the main flow only when executed
 export { selfCheck, saveScene, rollback, head, isGit, isDirty, quarantine };
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
   process.exit(await main());

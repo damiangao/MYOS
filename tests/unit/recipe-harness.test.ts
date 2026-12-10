@@ -1,5 +1,5 @@
-// mocks: 模型（faux provider，两档各一个 faux 实例）
-// proves: recipe 节点能驱动 harness，按依赖顺序执行，tier 被正确解析
+// mocks: model (faux provider, one instance per tier)
+// proves: recipe nodes drive the harness, run in dependency order and resolve tiers
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync } from 'node:fs';

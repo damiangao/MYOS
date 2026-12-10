@@ -1,8 +1,8 @@
 /**
- * judge 可靠性测量（spec/rubrics.md §6）。
- * 分组必须对：单元 = 每个 case 的每个 rubric 条目；评分者 = 重跑轮次。
- * 把 case 轮次混排进同一层会把「不同 case 本就该不同」误算成翻转——
- * 这个错会让 α 和翻转率同时失真，且看起来还挺正常。
+ * Judge reliability measurement (spec/rubrics.md §6).
+ * Grouping must be right: units are case-by-rubric-item; raters are repeat runs.
+ * Flattening cases into one layer counts legitimate case differences as flips —
+ * that error skews both alpha and the flip rate while still looking plausible.
  */
 import { judge, type Artifact } from './judge.ts';
 import { flipRate, krippendorffAlpha, alphaVerdict, type FlipReport } from './reliability.ts';
@@ -29,7 +29,7 @@ export async function measureAlpha(
   cases: AlphaCase[],
   trials = 3,
 ): Promise<AlphaReport> {
-  // raters[r] = 第 r 轮在所有单元（case.item）上的判定
+  // raters[r] = the verdicts of run r over all units (case.item)
   const raters: Record<string, string>[] = Array.from({ length: trials }, () => ({}));
   let droppedTotal = 0;
   let tokensTotal = 0;

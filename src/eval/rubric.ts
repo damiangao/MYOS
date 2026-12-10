@@ -1,4 +1,4 @@
-/** rubric 解析与校验（spec/rubrics.md §1/§4/§5） */
+/** Rubric parsing and validation (spec/rubrics.md §1/§4/§5) */
 import YAML from 'yaml';
 
 export type Verdict = 'met' | 'partial' | 'not_met' | 'unknown';
@@ -9,9 +9,9 @@ export interface RubricItem {
   weight: number;
   question: string;
   anchors: { met: string; partial?: string; not_met: string };
-  /** 允许的证据来源；空数组 = 无法校验，直接拒绝 */
+  /** Allowed evidence sources; an empty array means unverifiable and is rejected */
   evidence: string[];
-  /** 依赖模型行为的条目为 true：mock 出来的产物不能作为证据（spec/mocks.md §3.2） */
+  /** True for items that depend on model behavior: mocked output is not evidence (spec/mocks.md §3.2) */
   requiresReal?: boolean;
 }
 
@@ -49,7 +49,7 @@ export function parseRubric(source: string, file = '<inline>'): Rubric {
     if (typeof it.question !== 'string' || !it.question.trim()) {
       problems.push({ code: 'question', where, message: 'question 必填' });
     }
-    // 双向可判：必须有 met 与 not_met 锚点，否则是在测感觉
+    // Decidable both ways: met and not_met anchors are required, otherwise it measures vibes
     if (!it?.anchors?.met || !it?.anchors?.not_met) {
       problems.push({ code: 'anchors', where, message: '必须同时给出 met 与 not_met 锚点（否则无法判定不满足）' });
     }

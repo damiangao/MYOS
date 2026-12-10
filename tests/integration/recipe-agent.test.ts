@@ -1,5 +1,5 @@
-// mocks: 无 —— 真实模型（默认 skip，MYOS_INTEGRATION=1 才跑）
-// proves: `myos run` 能跑 agent 节点（review #7）；一次性运行写独立的会话库，不污染聊天会话
+// mocks: none - real model (skipped unless MYOS_INTEGRATION=1)
+// proves: `myos run` executes agent nodes (review #7); one-shot runs write their own store and leave chat sessions alone
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, writeFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';

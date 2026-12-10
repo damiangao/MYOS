@@ -1,10 +1,10 @@
 /**
- * pi JSON 事件流 → MYOS 事件（spec/adapter-pi.md §3）。
- * 纯函数：吃一串 JSONL 记录，产出不带 seq 的 MYOS 事件。
+ * pi JSON event stream to MYOS events (spec/adapter-pi.md §3).
+ * Pure function: consume JSONL records, produce MYOS events without seq.
  *
- * 两条硬规则：
- *  - 只有 `agent_settled` 是 run 结束；`agent_end` 之后 pi 还可能重试/压缩/跟进。
- *  - tokens 是事实，钱是计算。这里只取 tokens，金额交给 profile 定价。
+ * Two hard rules:
+ * - Only `agent_settled` ends a run; after `agent_end` pi may still retry, compact, or follow up.
+ * - Tokens are facts, money is arithmetic. Only tokens are taken here; the profile prices them.
  */
 import type { EventType } from '../store/events.ts';
 
@@ -60,7 +60,7 @@ export function mapPiStream(records: PiRec[]): { events: MappedEvent[]; usage: P
       case 'message_start': {
         const m = r.message ?? {};
         if (m.role === 'user') {
-          // 第一条用户消息是任务输入；之后的都是中途插话（与 turn 编号无关）
+          // The first user message is the task input; later ones are interruptions, regardless of turn numbering
           const kind = seenUser ? 'injection' : 'task_input';
           seenUser = true;
           events.push({
@@ -106,18 +106,18 @@ export function mapPiStream(records: PiRec[]): { events: MappedEvent[]; usage: P
         break;
 
       default:
-        break; // message_update / agent_start / agent_end / turn_end 不入流
+        break; // message_update / agent_start / agent_end / turn_end are not recorded
     }
   }
 
-  // 防御：流被截断时没有 agent_settled
+  // Defensive: a truncated stream never emits agent_settled
   if (!settled) {
     events.push({ type: 'run.finished', payload: { status: 'truncated', turns: turn, note: '未见 agent_settled' } });
   }
   return { events, usage: usages };
 }
 
-/** 严格按 LF 切分（pi 文档明确说 readline 不适用：会误认 U+2028/U+2029） */
+/** Split strictly on LF (pi's docs say readline is unusable: it treats U+2028/U+2029 as line breaks) */
 export function splitJsonl(text: string): PiRec[] {
   return text
     .split('\n')

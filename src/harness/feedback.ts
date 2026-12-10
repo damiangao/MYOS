@@ -1,13 +1,13 @@
 /**
- * 判断采集（spec/judgment.md）。
+ * Judgement capture (spec/judgment.md).
  *
- * 「燃料是判断，不是日志」——事件流记录发生了什么，但**为什么不好**只有人能说。
- * 没有这个入口，试用 → 反馈 → 无法改进，链条在这里断掉。
+ * "The fuel is judgement, not logs": the event stream records what happened, but **why it was wrong** only a human can say.
+ * Without this entry point, try -> feedback -> no improvement; the chain breaks here.
  *
- * 三条约束：
- * 1. 原文永不改（`text` 原样存），结构化只是附加字段。
- * 2. 必须绑定到具体 run 与产出（否则以后无法回溯「哪一版因何被否」）。
- * 3. 写入后立刻可查（`myos feedback`），否则等于没记。
+ * Three constraints:
+ * 1. The original text is never rewritten (`text` is stored verbatim); structure is additive.
+ * 2. It must bind to a concrete run and artifact (otherwise "which version was rejected, and why" is unrecoverable).
+ * 3. It must be readable immediately (`myos feedback`), else it was never recorded.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,18 +16,18 @@ import { EventStore } from '../store/events.ts';
 export interface NoteOptions {
   home: string;
   text: string;
-  /** 绑定到哪次运行；省略时取该 home 最近一次 run */
+  /** Which run this binds to; defaults to the most recent run in this home */
   runId?: string;
-  /** 针对产出的哪一段（可选，供以后做 case 时定位） */
+  /** Which part of the artifact (optional, for locating it when building cases later) */
   excerpt?: string;
   kind?: 'verdict' | 'note';
 }
 
 /**
- * 最近一次 run：**按文件修改时间**，不是按名字。
+ * Most recent run: **by file mtime**, not by name.
  *
- * run_id 是随机串（`r-` + 8 位 hex），`readdirSync` 的字典序与时间无关：
- * 实测存在更新的 `r-10…` 时，旧实现返回 `r-f0…`，判断就绑到了错的运行上。
+ * run_id is a random string (`r-` + 8 hex); directory order in `readdirSync` has nothing to do with time:
+ * with a newer `r-10...` present, the old implementation returned `r-f0...`, binding judgements to the wrong run.
  */
 export function latestRunId(home: string): string | undefined {
   const dir = join(home, 'events');
@@ -43,7 +43,7 @@ export function latestRunId(home: string): string | undefined {
   return best?.id;
 }
 
-/** 追加一条判断，返回事件与落点 */
+/** Append one judgement, returning the event and where it landed */
 export function addNote(o: NoteOptions): { runId: string; seq: number; inbox: string } {
   const runId = o.runId ?? latestRunId(o.home) ?? 'unbound';
   const store = new EventStore(o.home);
@@ -52,14 +52,14 @@ export function addNote(o: NoteOptions): { runId: string; seq: number; inbox: st
     run_id: runId,
     payload: {
       kind: o.kind ?? 'verdict',
-      text: o.text,                 // 原文，永不归一
+      text: o.text,                 // verbatim, never normalized
       target: { run_id: runId, excerpt: o.excerpt ?? null },
       confirmed: false,
       at: new Date().toISOString(),
     },
   });
 
-  // 另一个入口：一条人读的 inbox，方便复盘时逐条勾
+  // Second entry point: a human-readable inbox for reviewing items one by one
   const inboxDir = join(o.home, 'feedback');
   mkdirSync(inboxDir, { recursive: true });
   const inbox = join(inboxDir, 'inbox.jsonl');

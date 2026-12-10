@@ -1,4 +1,4 @@
-// 底部状态行：照 pi 的字段与顺序，宽度用 pi-tui 的工具算
+// Footer: pi's fields and order, width computed with pi-tui helpers
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { formatTokens, usageParts, renderFooter } from '../../src/tui/footer.ts';
@@ -36,7 +36,7 @@ test('宽度不够时截断而不是折行', () => {
   assert.ok(visibleWidth(stats) <= 40, `超宽了：${visibleWidth(stats)}`);
 });
 
-// 自定义 Component 必须实现 invalidate：终端 resize 时 TuiMainScreen 会对根组件调用它
+// A custom Component must implement invalidate: TuiMainScreen calls it on root components when the terminal resizes
 test('Footer 实现完整的 Component 接口（render + invalidate）', async () => {
   const { Footer } = await import('../../src/tui/footer.ts');
   const f = new Footer((s) => s);

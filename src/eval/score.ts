@@ -1,14 +1,14 @@
-/** 分数计算（spec/rubrics.md §2）：unknown 不是 0 分，而是「测不到」 */
+/** Score computation (spec/rubrics.md §2): unknown is not zero, it is undetectable */
 import type { Rubric, RubricItem, Verdict } from './rubric.ts';
 
 export interface Verdicts { [itemId: string]: { value: Verdict; evidence_refs?: string[] } }
 
 export interface ScoreResult {
-  score: number | null;          // null = 无效（unknown 过多）
+  score: number | null;          // null = invalid (too many unknowns)
   unknownRate: number;
   byItem: { id: string; value: Verdict; weight: number }[];
   byTrait: Record<string, { passed: number; total: number }>;
-  /** 零方差提示：本次全部同值 */
+  /** Zero-variance hint: every value is the same this run */
   degenerate: boolean;
 }
 
@@ -46,7 +46,7 @@ export function scoreRun(rubric: Rubric, verdicts: Verdicts, opts: { maxUnknownR
   };
 }
 
-/** 判据本身的检验（spec/rubrics.md §6.3 用，这里只提供计算） */
+/** Testing the criterion itself (used by spec/rubrics.md §6.3; this only computes) */
 export function recallPrecision(
   predicted: Set<string>,
   actual: Set<string>,

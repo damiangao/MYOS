@@ -1,10 +1,10 @@
 /**
- * judge 的可靠性（spec/rubrics.md §6）：
- * - flipRate：同一输入多次重跑，判定发生变化的条目比例
- * - krippendorffAlpha（nominal）：多评分者一致性，支持每单元评分者数不同
+ * Judge reliability (spec/rubrics.md §6):
+ * - flipRate: share of items whose verdict changes across repeat runs of the same input
+ * - krippendorffAlpha (nominal): agreement across raters, tolerating different rater counts per unit
  *
- * 为什么必须有：文献实测成对判定在完全相同重跑下翻转率 11–14%。
- * 不测它，就分不清一次 unknown 是信号还是噪声。
+ * Why it is required: published measurements show 11-14% flip rates on identical reruns.
+ * Without it, one unknown cannot be told apart from noise.
  */
 import type { Verdict } from './rubric.ts';
 import type { Verdicts } from './score.ts';
@@ -35,8 +35,8 @@ export function flipRate(trials: TrialLike[], itemIds: string[]): FlipReport {
 
 /**
  * Krippendorff's α (nominal)。
- * 输入：trials[i][unitId] = 第 i 个评分者在第 unitId 上的值。
- * 返回 α；当所有值相同且无变异时返回 1；无法计算时返回 NaN。
+ * Input: trials[i][unitId] = the value rater i assigned to unitId.
+ * Returns alpha; 1 when every value is identical, NaN when it cannot be computed.
  */
 export function krippendorffAlpha(trials: Record<string, string>[]): number {
   const units = [...new Set(trials.flatMap((t) => Object.keys(t)))];
@@ -95,7 +95,7 @@ export function krippendorffAlpha(trials: Record<string, string>[]): number {
 
 export function alphaVerdict(alpha: number, flip: number): 'good' | 'weak' | 'unusable' {
   if (Number.isNaN(alpha)) return flip > 0 ? 'weak' : 'good';
-  if (alpha >= 0.667 && flip <= 0.2) return 'good';   // Krippendorff 常用下限 0.667
+  if (alpha >= 0.667 && flip <= 0.2) return 'good';   // Krippendorff's common floor is 0.667
   if (alpha >= 0.5) return 'weak';
   return 'unusable';
 }

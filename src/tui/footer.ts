@@ -1,12 +1,12 @@
 /**
- * 底部状态行 —— 照 pi 的 footer 做，不自己发明。
+ * Footer: built like pi's, nothing invented.
  *
- * pi 的布局（`modes/interactive/components/footer.js`）是两行：
- *   1. `~/路径 (分支)`
- *   2. `↑12k ↓2k R5k W0 CH41.0% $0.0288 12%/272K (auto)`   右对齐 `(provider) model • high`
+ * pi's layout (`modes/interactive/components/footer.js`) is two lines:
+ * 1. `~/path (branch)`
+ * 2. `^12k v2k R5k W0 CH41.0% $0.0288 12%/272K (auto)` right-aligned with `(provider) model | high`
  *
- * 这里：字段顺序、缩写（↑↓R W CH）、`(auto)` 标记、超宽截断与右对齐，全部照抄；
- * 宽度计算用 pi-tui 的 `visibleWidth` / `truncateToWidth`（自带 ANSI 处理），不自己算。
+ * Here the field order, abbreviations (up/down/R/W/CH), the `(auto)` marker, truncation and right alignment are all copied;
+ * width uses pi-tui's `visibleWidth` / `truncateToWidth` (ANSI aware) rather than hand arithmetic.
  */
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
 import type { Component } from '@earendil-works/pi-tui';
@@ -27,7 +27,7 @@ export interface FooterModel {
   right: string;
 }
 
-/** pi 的 `formatTokens`：1000 → 1.0k，1000000 → 1M */
+/** pi's `formatTokens`: 1000 -> 1.0k, 1000000 -> 1M */
 export function formatTokens(count: number): string {
   if (count < 1000) return String(count);
   if (count < 10000) return `${(count / 1000).toFixed(1)}k`;
@@ -36,7 +36,7 @@ export function formatTokens(count: number): string {
   return `${Math.round(count / 1000000)}M`;
 }
 
-/** 累计用量那一段（不含宽度处理）：`↑12k ↓400 R8k CH40.0% $0.0288 12%/272K (auto)` */
+/** The usage segment (before width handling): `^12k v400 R8k CH40.0% $0.0288 12%/272K (auto)` */
 export function usageParts(u: FooterUsage): string[] {
   const parts: string[] = [];
   if (u.input) parts.push(`↑${formatTokens(u.input)}`);
@@ -47,7 +47,7 @@ export function usageParts(u: FooterUsage): string[] {
   if (cacheTotal > 0) parts.push(`CH${((u.cacheRead / cacheTotal) * 100).toFixed(1)}%`);
   if (u.cost) parts.push(`$${u.cost.toFixed(4)}`);
   const auto = u.autoCompact ? ' (auto)' : '';
-  // pi 这里用 formatTokens 的小写 k；保持一致，别自己拼 K
+  // pi uses formatTokens' lowercase k here; stay consistent instead of spelling K
   const window = u.contextWindow ? formatTokens(u.contextWindow) : '?';
   const pct = u.contextWindow ? `${Math.round((u.contextTokens / u.contextWindow) * 100)}%` : '?';
   parts.push(`${pct}/${window}${auto}`);
@@ -55,8 +55,8 @@ export function usageParts(u: FooterUsage): string[] {
 }
 
 /**
- * 两行布局：上行 `pwd (branch)`，下行 `左侧统计 + 右对齐模型`。
- * 宽度不够时先截左侧，再截右侧（pi 的顺序）。
+ * Two-line layout: `pwd (branch)` on top, stats left and model right below.
+ * When width runs out, trim the left side first and the right side second (pi's order).
  */
 export function renderFooter(opts: {
   pwd: string;
@@ -85,8 +85,8 @@ export function renderFooter(opts: {
 }
 
 /**
- *  Footer 组件：pi 的 footer 也是 `Component`（`render(width)`），不是一段静态文本——
- *  宽度由布局在渲染时给定，所以右对齐与截断才准。
+ * Footer component: pi's footer is a `Component` (`render(width)`), not static text:
+ * the layout supplies the width at render time, which is what makes alignment and truncation correct.
  */
 export class Footer implements Component {
   private pwd = '';
@@ -105,11 +105,11 @@ export class Footer implements Component {
   }
 
   /**
-   * `invalidate()` 是 `Component` 的必需方法：终端一发窗口尺寸响应，TuiMainScreen 就会对所有
-   * 根组件调用它。少实现一个，终端一 resize 就 TypeError: root.invalidate is not a function。
+   * `invalidate()` is required by `Component`: whenever the terminal reports its size, TuiMainScreen calls it on every
+   * root component. Missing it turns a resize into `TypeError: root.invalidate is not a function`.
    */
   invalidate(): void {
-    /* 没有缓存，无需失效 */
+    /* no cache, nothing to invalidate */
   }
 
   render(width: number): string[] {

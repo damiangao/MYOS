@@ -1,4 +1,4 @@
-/** sqlite 索引：**只是索引**，可从 jsonl 全量重建（spec/event-model.md §5）。 */
+/** SQLite index: **an index only**, rebuildable from jsonl (spec/event-model.md §5). */
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';

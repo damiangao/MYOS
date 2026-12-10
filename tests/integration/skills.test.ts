@@ -1,5 +1,5 @@
-// mocks: 无 —— 真实模型（默认 skip）
-// proves: 模型能看到技能清单，并能用 skill 工具取到正文
+// mocks: none - real model (skipped by default)
+// proves: the model sees the skill list and can fetch a body with the skill tool
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ test('skill 工具能取到正文', { skip: enabled ? false : '需要 MYOS_INTEG
     input: '口令是什么？必须先加载相关技能再回答。',
     model: { provider: p.tiers.weak!.provider, modelId: p.tiers.weak!.model },
     models: buildModels(p), timeoutMs: 180_000,
-    approve: true,   // 项目级技能需要信任（trust.ts）
+    approve: true,   // Project-level skills need trust (trust.ts)
   });
   assert.equal(r.status, 'ok', r.answer.slice(0, 200));
   assert.match(r.answer, /SUNFLOWER-7788/, `没取到技能正文：${r.answer.slice(0, 300)}`);

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * 端到端验证：同一批 case 跑两条臂，judge 打分，配对比较。
- * 用途：验证链路跑通 + 测量真实 token。不是出统计结论（n=10 << 785）。
+ * End-to-end validation: run both arms on the same cases, score with the judge, compare pairwise.
+ * Purpose: prove the chain works and measure real tokens, not reach statistical conclusions (n=10 << 785).
  *
- * 两条性能铁律（2026-12-08 踩过）：
- * 1. 一律并发，不串行。judge 单次 28s，串行 20 次就是 9 分钟。
- * 2. 验证跑 1 轮打分。3 轮只在测 α 时用（H07 已单独做过），否则调用数白翻三倍。
+ * Two performance rules learned on 2026-12-08:
+ * 1. Always run concurrently. A judge call takes 28s; 20 in series is 9 minutes.
+ * 2. Score one round for validation. Three rounds only measure alpha (done in H07); otherwise calls triple for nothing.
  */
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
@@ -37,7 +37,7 @@ const jobs = cases.flatMap((c) => (['weak', 'strong'] as const).map((arm) => ({ 
 const results = await mapLimit(jobs, AGENT_CONC, async ({ c, arm }) => {
   const ref = profile.tiers[arm]!;
   const r = await runInHarness({
-    // 每个 run 独立 home：并发下多个 Harness 不能共用同一个 sqlite（会抢锁、静默失败）
+    // Each run gets its own home: concurrent Harnesses cannot share one sqlite (lock contention fails silently)
     home: `${HOME}/${arm}/${c.id}`, cwd: process.cwd(), input: String(c.input),
     model: { provider: ref.provider, modelId: ref.model }, models, instructions: instruction,
   });
@@ -67,7 +67,7 @@ for (const c of cases) {
   const fmt = (x: any) => x.status !== 'ok' ? `运行失败(${x.status})` : x.score === null
     ? `无效(u${(x.unknownRate * 100).toFixed(0)}%,v${x.verdictCount},d${x.dropped})`
     : `${x.score.toFixed(2)}(u${(x.unknownRate * 100).toFixed(0)}%)`;
-  // 无效样本不参与比较：把 null 当 0 会把「测不到」污染成「很差」
+  // Invalid samples are excluded: treating null as 0 turns "undetectable" into "bad"
   if (w.status !== 'ok' || s.status !== 'ok' || w.score === null || s.score === null) { dropped += 1; console.log(`${c.id}  跳过  flash=${fmt(w)}  sol=${fmt(s)}`); continue; }
   base.push({ caseId: c.id, score: w.score!, passed: w.score! >= 0.8 });
   head.push({ caseId: c.id, score: s.score!, passed: s.score! >= 0.8 });

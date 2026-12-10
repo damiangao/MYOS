@@ -1,10 +1,10 @@
 /**
- * `@path` 提及展开（照 pi 的语义：编辑器里 @ 选文件，提交时把内容带进第一条消息）。
+ * `@path` mention expansion (pi semantics: pick a file with @ in the editor, its content rides along with the prompt).
  *
- * 三条约束：
- * 1. 有上限：文件数、总字节、单文件字节都封顶，超了显式标 `truncated`（不许静默截断）。
- * 2. 二进制跳过（按扩展名与是否含 NUL 判断）。
- * 3. 记到事件里：`task_input.files` 要能看出"当时读了哪几个文件"，否则轨迹对不上。
+ * Three constraints:
+ * 1. Bounded: file count, total bytes and per-file bytes are capped; overflow is marked `truncated` (never silent).
+ * 2. Binary files are skipped (by extension and by NUL bytes).
+ * 3. Recorded in events: `task_input.files` must show which files were read, or the trajectory does not add up.
  */
 import { existsSync, statSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
@@ -19,18 +19,18 @@ const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 const BINARY = /\.(ico|pdf|zip|gz|tar|mp4|mov|mp3|woff2?|ttf|so|dylib|node|sqlite|db)$/i;
 
 export interface MentionResult {
-  /** 展开后的文本（原文 + 每个文件的内容块） */
+  /** Expanded text (original prompt plus one content block per file) */
   text: string;
-  /** 实际带进来的文件（相对路径，去重、保序） */
+  /** Files actually included (relative paths, deduped, order kept) */
   files: string[];
-  /** 被跳过的（太大/二进制/不存在），供事件记录与界面提示 */
+  /** Skipped entries (too large / binary / missing), for events and UI hints */
   skipped: { path: string; reason: string }[];
-  /** 图片按 image content 发（不进文本） */
+  /** Images are sent as image content, never as text */
   images: { path: string; mimeType: string; data: string }[];
   truncated: boolean;
 }
 
-/** 形如 `@src/cli.ts`、`@"路径 带空格"` 的 token */
+/** Tokens like `@src/cli.ts` or `@"path with spaces"` */
 const TOKEN = /@(?:"([^"\n]+)"|([^\s@]+))/g;
 
 export async function expandMentions(
@@ -62,11 +62,11 @@ export async function expandMentions(
         : abs.toLowerCase().endsWith('.gif') ? 'image/gif'
         : abs.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg';
       const bytes = readFileSync(abs);
-      // 有 processor 就按模型限制缩放；没有就原样发（durable 的行为）
+      // With a processor, scale to the model's limits; without one, send as-is (durable's behavior)
       const prepared = prepare ? await prepare(bytes, mime) : undefined;
       if (prepare && !prepared) { skipped.push({ path: raw, reason: '图片无法解码或超出限制' }); continue; }
       images.push({ path: raw, mimeType: prepared?.mimeType ?? mime, data: prepared?.data ?? bytes.toString('base64') });
-      continue;   // 图片不进文本块
+      continue;   // continue;   // images never go into text blocks
     }
     if (BINARY.test(abs)) { skipped.push({ path: raw, reason: '二进制' }); continue; }
     const size = statSync(abs).size;

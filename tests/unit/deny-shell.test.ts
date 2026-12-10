@@ -1,4 +1,4 @@
-// 单元断言：bash 拦截规则（review #5）。没有沙箱时这是唯一一道防线，所以按表驱动测。
+// Unit assertion: bash deny rules (review #5). With no sandbox this is the only defense, so it is table-driven.
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { checkDeny, DEFAULT_DENY_SHELL } from '../../src/harness/registry.ts';

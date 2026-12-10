@@ -1,4 +1,4 @@
-/** profile：tier → 具体模型的映射（spec/recipe-format.md §4、spec/harness.md §3） */
+/** profile: tier to concrete model mapping (spec/recipe-format.md §4, spec/harness.md §3) */
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
 
@@ -6,15 +6,15 @@ export type Tier = 'strong' | 'weak' | 'local';
 export interface ModelRef {
   provider: string;
   model: string;
-  /** 直连中转时使用；缺省表示用 pi-ai 内置 provider 的默认地址 */
+  /** Used for direct relays; absent means the built-in pi-ai provider's default base URL */
   baseUrl?: string;
-  /** 'anthropic' 走 /v1/messages；缺省或 'openai' 走 /v1/chat/completions */
+  /** 'anthropic' uses /v1/messages; absent or 'openai' uses /v1/chat/completions */
   protocol?: 'openai' | 'anthropic';
-  /** 密钥所在的环境变量名。密钥本身永不进仓库 */
+  /** Environment variable holding the key. The key itself never enters the repo */
   apiKeyEnv?: string;
-  /** 上下文上限（超过它 pi-ai 的阶梯价会翻倍）；缺省用 relayModel 的默认值 */
+  /** Context ceiling (above it pi-ai's tiered pricing doubles); defaults to relayModel's value */
   contextWindow?: number;
-  /** 新会话的默认思考档位；缺省 off。已存在的会话保留自己的设置 */
+  /** Default thinking level for new sessions; defaults to off. Existing sessions keep their own */
   thinking?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }
 
@@ -24,13 +24,13 @@ export interface Profile {
   device?: string;
   tiers: Record<Tier, ModelRef | null>;
   judge: ModelRef;
-  /** 额外命名模型：不在档位里，但可以被 /model 直接选中（例如 opus） */
+  /** Extra named models: outside the tiers but selectable via /model (e.g. opus) */
   models?: Record<string, ModelRef>;
-  /** 可选：贵但更可靠的校准用 judge，不参与日常打分 */
+  /** Optional: a costlier, more reliable judge for calibration only; never used for daily scoring */
   judge_calibrate?: ModelRef;
 }
 
-/** 模型族：只用于「judge 与 agent 不得同族」这条检查，是启发式，不是权威分类 */
+/** Model family: used only by the "judge must differ from the agent" check; heuristic, not authoritative */
 export function familyOf(m: ModelRef): string {
   const n = m.model.toLowerCase();
   if (n.startsWith('claude')) return 'anthropic';
@@ -76,10 +76,10 @@ export function loadProfile(path: string): Profile {
 }
 
 /**
- * 把一个名字解析成具体模型。支持三种写法（与 pi 的 /model 对齐）：
- *   weak / strong            → 档位
- *   opus / claude             → profile.models 里的命名模型
- *   provider/modelId          → 直接指定（需已注册）
+ * Resolve a name to a concrete model. Three forms, matching pi's /model:
+ *   weak / strong            -> a tier
+ *   opus / claude             -> a named model in profile.models
+ *   provider/modelId          -> explicit, must be registered
  */
 export function resolveModelName(p: Profile, name: string): { ref: ModelRef; kind: 'tier' | 'named' | 'direct' } | undefined {
   const n = name?.trim();
