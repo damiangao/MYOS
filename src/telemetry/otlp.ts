@@ -95,7 +95,27 @@ export function buildTracePayload(events: Event[], cfg: OtlpConfig): any {
         traceId, spanId: hexId(`span:${runId}:tool:${e.seq}`, 8), parentSpanId: rootSpanId,
         name: `tool ${p.name}`, kind: 1,
         startTimeUnixNano: nanos(e.ts), endTimeUnixNano: nanos(e.ts),
-        attributes: [attr('tool.name', String(p.name ?? '')), ...(cfg.sendContent && p.args ? [attr('tool.args', String(p.args))] : [])],
+        attributes: [
+          attr('tool.name', String(p.name ?? '')),
+          ...(p.call_id ? [attr('tool.call_id', String(p.call_id))] : []),
+          ...(cfg.sendContent && p.args ? [attr('tool.args', String(p.args))] : []),
+        ],
+      });
+    }
+    // Results as their own spans: a call with no result in the panel is a call that never finished
+    if (e.type === 'tool.result') {
+      childSpans.push({
+        traceId, spanId: hexId(`span:${runId}:toolresult:${e.seq}`, 8), parentSpanId: rootSpanId,
+        name: `tool ${p.name} result`, kind: 1,
+        startTimeUnixNano: nanos(e.ts), endTimeUnixNano: nanos(e.ts),
+        attributes: [
+          attr('tool.name', String(p.name ?? '')),
+          ...(p.call_id ? [attr('tool.call_id', String(p.call_id))] : []),
+          attr('tool.is_error', Boolean(p.is_error)),
+          attr('tool.result.bytes', Number(p.bytes ?? 0)),
+          ...(p.blob ? [attr('tool.result.blob', String(p.blob))] : []),
+          ...(cfg.sendContent && p.text ? [attr('tool.result.text', String(p.text).slice(0, 4000))] : []),
+        ],
       });
     }
     if (e.type === 'node.succeeded') {

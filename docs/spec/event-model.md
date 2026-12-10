@@ -47,7 +47,7 @@
 | `judgment.recorded` | 人的判断 | text（原文，永不归一）, target, tags?, confirmed |
 | `score.recorded` | 判据打分 | rubric_id, rubric_version, value, evidence_refs[] |
 | `tool.called` | 模型发起一次工具调用 | name, call_id |
-| `context.compacted` | 上下文压缩发生 | trigger（threshold/overflow/manual）, blocking, tokens_before?, tokens_after?, attempt |
+| `context.compacted` | 上下文压缩发生（三种状态都记：成功/失败；无内容可压缩不记） | trigger（threshold/overflow/manual）, blocking?, status（compacted/failed）, summary_chars?, error?, attempt? |
 | `run.finished` | 运行结束 | status, out, total_cost, cache_hit_rate |
 
 新增类型必须先加进本文件，再进代码。

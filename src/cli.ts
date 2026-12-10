@@ -421,6 +421,7 @@ export async function main(argv: string[]): Promise<number> {
         const kb = getKeybindings();
         const rows: [string, string][] = [
           ['Enter 发送', 'Ctrl-J 换行'],
+          ['Ctrl+O 展开/收起工具输出', 'Ctrl+V 贴图'],
           ['↑/↓ 历史', 'Tab 补全'],
           ['Ctrl-C 中断（空闲时退出）', 'Esc 取消选择器'],
           ['PageUp/PageDown 翻转录（全屏）', '/ 命令补全 · @ 文件补全'],
@@ -524,8 +525,9 @@ export async function main(argv: string[]): Promise<number> {
       },
       compact: async (instructions?: string) => {
         const r = await session.compact(instructions);
-        if (!r.summaryChars) return '当前上下文还不需要压缩（没有可总结的旧内容）';
-        return `已压缩：摘要 ${r.summaryChars} 字${r.summarized ? `，替换 ${r.summarized} 条旧内容` : ''}（下一轮生效）`;
+        if (r.status === 'failed') return `压缩失败：${r.error ?? '未知原因'}`;
+        if (r.status === 'noop') return '当前上下文还不需要压缩（没有可总结的旧内容）';
+        return `已压缩：摘要 ${r.summaryChars} 字（下一轮生效）`;
       },
       copy: async () => {
         const text = await session.lastAnswer();

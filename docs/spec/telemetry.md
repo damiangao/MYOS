@@ -24,7 +24,8 @@
 |---|---|
 | `run.started` → `run.finished` | 根 span（`run <id>`），带 model / memory / status |
 | `node.succeeded` | 子 span，带 token 用量 |
-| `tool.called` | 子 span（`tool <name>`） |
+| `tool.called` | 子 span（`tool <name>`，带 `tool.call_id`） |
+| `tool.result` | 子 span（`tool <name> result`，带 `tool.call_id` / `tool.is_error` / `tool.result.bytes`；正文只在 `sendContent` 时发） |
 | `judgment.recorded{kind:'verdict'}` | 根 span 的 **event**（人的判断要能直接在 trace 上看） |
 
 **id 稳定**：`traceId = sha256("trace:"+run_id)[0:32]`，`spanId = sha256(...)` 类推。

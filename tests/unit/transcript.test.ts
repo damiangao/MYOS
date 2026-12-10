@@ -51,3 +51,27 @@ test('toolResultsFrom takes results this turn and reports errors', async () => {
   assert.match(r[0]!.text, /hit/);
   assert.equal(r[0]!.isError, false);
 });
+
+// Calls and results must stay paired and ordered; results with no text (images) still count.
+test('toolEventsFrom keeps order and pairing for empty-text results', async () => {
+  const { toolEventsFrom } = await import('../../src/harness/transcript.ts');
+  const entries = [
+    { id: 'e1', model: [{ role: 'assistant', content: [{ type: 'toolCall', id: 'c1', name: 'read', arguments: { path: 'a' } }] }] },
+    { id: 'e2', model: [{ role: 'toolResult', toolCallId: 'c1', toolName: 'read', isError: false, content: [{ type: 'image', data: 'x', mimeType: 'image/png' }] }] },
+    { id: 'e3', model: [{ role: 'assistant', content: [{ type: 'toolCall', id: 'c2', name: 'grep', arguments: { pattern: 'x' } }] }] },
+    { id: 'e4', model: [{ role: 'toolResult', toolCallId: 'c2', toolName: 'grep', isError: true, content: [{ type: 'text', text: 'no match' }] }] },
+  ];
+  const ev = toolEventsFrom(entries);
+  assert.deepEqual(ev.map((e) => e.kind), ['call', 'result', 'call', 'result']);
+  assert.equal(ev[0]!.kind === 'call' && ev[0]!.callId, 'c1');
+  assert.equal(ev[1]!.kind === 'result' && ev[1]!.callId, 'c1');
+  assert.equal(ev[1]!.kind === 'result' && ev[1]!.text, '');
+  assert.deepEqual(ev[1]!.kind === 'result' && ev[1]!.blocks, ['image']);
+  assert.equal(ev[3]!.kind === 'result' && ev[3]!.isError, true);
+});
+
+// Byte size, not character count, decides inline vs blob (1000 Chinese characters = 3000 bytes).
+test('tool result byte threshold counts UTF-8 bytes', async () => {
+  const { toolResultBytes } = await import('../../src/harness/transcript.ts');
+  assert.equal(toolResultBytes('测'.repeat(1000)), 3000);
+});

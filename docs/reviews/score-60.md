@@ -26,9 +26,9 @@
 | `/resume` 选择器（可搜、可跨目录） | `SessionSelectorComponent` + `fuzzyFilter`，Tab 含其它目录 | 有选择列表，无过滤、无跨目录 |
 | `/name` 会话命名 | 设置显示名 | ✅ meta 文件，选择器与 `/session` 都显示 |
 | `/session` 会话信息与统计 | 当前会话的模型/token/成本 | ✅ 模型/档位/上下文/累计用量与成本 |
-| `/compact [指令]` 手动压缩 | 可带自定义指令 | ✅ 端到端实测：长会话产出 `pi.compaction` 摘要、记 `context.compacted{trigger:'manual'}`；短会话明确回「不需要压缩」 |
+| `/compact [指令]` 手动压缩 | 可带自定义指令 | ✅ 三态按本次任务结果判定：成功（摘要进入下一轮，已验）/ 无内容可压缩 / 失败（报错误原因）；重复执行不再假报成功 |
 | `/fork` 从某条消息分叉 | 新会话，从该消息起 | ✅ durable 原生 `fork(at)`，父子关系进索引 |
-| `/tree` 会话内导航 | 分支树 | ✅ 交互选择器（缩进显示父子、Enter 切过去、Esc 取消） |
+| `/tree` 会话内导航 | 分支树 | 🟡 会话级选择器（缩进父子、Enter 切到该会话）；分支折叠与逐条消息定位未做，界面已写明 |
 | `/clone` 复制当前分支 | 新会话副本 | ✅ 在末尾 fork |
 | `/copy` 复制上一条回答 | | ✅ |
 | `/export` 导出 | HTML / JSONL | 🟡 Markdown（对话 + 用量）；HTML/JSONL 未做 |
@@ -61,7 +61,7 @@
 | footer：↑↓ 用量、缓存命中率 | 两行布局、右对齐、超宽截断 | 无 |
 | footer：`$` 成本 | `calculateCost` | ✅ 已接（sol 12k/400 ≈ $0.0288） |
 | footer：上下文占用 | `estimateContext` + 窗口 | ✅ 用最近一次 usage 推算，显示 `%/窗口 (auto)` |
-| 工具调用渲染 | 名称 + 参数 + 结果折叠，含 diff | ✅ `⏺ grep …` + `\|_ 结果首行(+N 行)`；完整结果进事件（大内容落 blob） |
+| 工具调用渲染 | 名称 + 参数 + 结果折叠，含 diff | ✅ `⏺ grep …` + `\|_ 首行(+N 行)`，Ctrl+O 展开全文；事件按 call_id 成对记录，>2000 字节落 blob |
 | 长输出滚动 | `ScrollView` | ✅ 默认全屏（alt screen）+ ScrollView，PageUp/PageDown 翻 |
 | 重试/压缩过程可见 | 状态提示 | ❌ 仍缺 |
 | 上下文压缩自动触发 | 阈值 + `modelOverrides` | 从未触发过 |

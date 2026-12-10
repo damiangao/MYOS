@@ -70,11 +70,63 @@ export function toolResultsFrom(entries: readonly TranscriptEntry[], sinceId?: s
     }
     perEntry.push(one);
   }
-  return perEntry.reverse().flat();
+  return perEntry.flat();
 }
 
 function textOfBlocks(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   return content.filter((b: any) => b?.type === 'text').map((b: any) => b.text ?? '').join('');
+}
+
+export type ToolEvent =
+  | { kind: 'call'; callId?: string; name: string; args: string }
+  | { kind: 'result'; callId?: string; name: string; text: string; isError: boolean; blocks: string[] };
+
+/**
+ * Tool calls and results in transcript order, paired by call id.
+ *
+ * Why one pass: emitting calls and results separately lost the interleaving (two `read` results
+ * were recorded before their calls) and dropped results whose text was empty (images).
+ * Input must be oldest-first (as `entriesSince` returns); the walk stops at this turn's boundary.
+ */
+export function toolEventsFrom(entries: readonly TranscriptEntry[], sinceId?: string): ToolEvent[] {
+  const perEntry: ToolEvent[][] = [];
+  for (const it of entries) {
+    if (sinceId && it?.id === sinceId) break;
+    const one: ToolEvent[] = [];
+    for (const m of entriesModelOf(it)) {
+      const msg: any = m;
+      if (msg?.role === 'toolResult') {
+        const blocks = (Array.isArray(msg.content) ? msg.content : [])
+          .map((b: any) => String(b?.type ?? 'unknown'));
+        one.push({
+          kind: 'result',
+          callId: msg.toolCallId ? String(msg.toolCallId) : undefined,
+          name: String(msg.toolName ?? 'tool'),
+          text: textOfBlocks(msg.content),
+          isError: Boolean(msg.isError),
+          blocks,
+        });
+        continue;
+      }
+      for (const b of Array.isArray(msg?.content) ? msg.content : []) {
+        if (b?.type === 'toolCall' && b?.name) {
+          one.push({
+            kind: 'call',
+            callId: b.id ? String(b.id) : undefined,
+            name: String(b.name),
+            args: JSON.stringify(b.arguments ?? {}).slice(0, 500),
+          });
+        }
+      }
+    }
+    perEntry.push(one);
+  }
+  return perEntry.flat();
+}
+
+/** Bytes, not characters: a 1000-character Chinese result is 3000 bytes and must not be inlined */
+export function toolResultBytes(text: string): number {
+  return Buffer.byteLength(text);
 }

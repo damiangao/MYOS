@@ -17,7 +17,7 @@ import type { Agent, AgentChange } from '@earendil-works/pi-durable';
 import { EventStore, type Event } from '../store/events.ts';
 import { buildRegistry, type HarnessPolicy } from './registry.ts';
 import { watchProgress, type Progress } from './stream.ts';
-import { toolCallsFrom, toolResultsFrom } from './transcript.ts';
+import { toolEventsFrom } from './transcript.ts';
 import { loadContext, renderContext } from './workspace.ts';
 import { readState, renderState } from './state.ts';
 import { renderRecall, type MemoryProvider } from './memory.ts';
@@ -93,7 +93,7 @@ export interface HarnessSession {
   /** Cumulative usage and context fill (footer) */
   stats(): Promise<SessionStats>;
   /** Manual compaction; resolves after the summary lands, returning what it did */
-  compact(instructions?: string): Promise<{ summarized: number; summaryChars: number }>;
+  compact(instructions?: string): Promise<{ status: CompactStatus; summaryChars: number; error?: string }>;
   /** Text of the last answer (for /copy) */
   lastAnswer(): Promise<string | undefined>;
   /** Fork a new session from one user message and return the new public id */
@@ -108,6 +108,41 @@ export interface HarnessSession {
 }
 
 class EmptyAnswer extends Error {}
+
+/** `/compact` outcome: it wrote a summary, had nothing to summarize, or failed */
+export type CompactStatus = 'compacted' | 'noop' | 'failed';
+
+/**
+ * Entries written since `sinceId`, oldest first, paging until the boundary.
+ * A fixed 30-row page silently dropped results on tool-heavy turns (36 results, 22 recorded).
+ */
+async function entriesSince(conv: any, sinceId?: string, maxPages = 50): Promise<any[]> {
+  const all: any[] = [];
+  let cursor: any;
+  for (let page = 0; page < maxPages; page++) {
+    const got: any = await conv.entries({ order: 'descending' } as any, 100, cursor, BACKGROUND_CONTEXT);
+    const items: any[] = got?.items ?? got?.entries ?? [];
+    all.push(...items);
+    if (!items.length || (sinceId && items.some((it) => it.id === sinceId))) break;
+    cursor = got?.next;
+    if (!cursor) break;
+  }
+  return all.reverse();
+}
+
+/** One entry by id: compaction writes a single row, so a short backwards scan finds it */
+async function findEntry(conv: any, id: any, maxPages = 10): Promise<any> {
+  let cursor: any;
+  for (let page = 0; page < maxPages; page++) {
+    const got: any = await conv.entries({ order: 'descending' } as any, 100, cursor, BACKGROUND_CONTEXT);
+    const items: any[] = got?.items ?? got?.entries ?? [];
+    const hit = items.find((it) => String(it.id) === String(id));
+    if (hit) return hit;
+    cursor = got?.next;
+    if (!cursor || !items.length) return undefined;
+  }
+  return undefined;
+}
 
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -325,7 +360,10 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
               node_id: 'turn-1',
               payload: {
                 cost: cost ? { total: cost.total, from_provider: cost.totalFromProvider ?? false } : null,
-                output: answer.slice(0, 2000),
+                // Full text: inline when short, blob beyond it (a silent 2000-char cut made replay lossy)
+                ...(Buffer.byteLength(answer) <= 4000
+                  ? { output: answer }
+                  : { output: answer.slice(0, 2000), output_blob: store.blob(answer).hash, output_bytes: Buffer.byteLength(answer) }),
                 model: `${last.provider ?? ''}/${last.model ?? ''}`,
                 stop_reason: last.stopReason,
                 usage: last.usage ?? null,
@@ -348,33 +386,30 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       // Tool calls: the watch only sees "tool rounds in flight"; fast tools (grep/find/ls) finish between commits.
       // A transcript scan fills the gap, reading toolCalls from entries added this turn so the record always exists.
       try {
-        const page: any = await conv.entries({ order: 'descending' } as any, 30, undefined, BACKGROUND_CONTEXT);
-        const items: any[] = page?.items ?? page?.entries ?? [];
-        const calls = toolCallsFrom(items, sinceId);
-        // Tool results: inline when small, blob on disk when large. This is what makes an
-        // event stream replayable for solidification without stuffing megabytes into jsonl.
-        const results = toolResultsFrom(items, sinceId);
-        for (const r of results) {
-          const inline = r.text.length <= 2000;
-          const blob = inline ? undefined : store.blob(r.text);
+        const items = await entriesSince(conv, sinceId);
+        // One ordered pass: calls and results stay paired by call id, which the watch alone cannot do.
+        // Results are inline up to 2000 bytes and a blob beyond it, so the stream stays replayable.
+        for (const ev of toolEventsFrom(items, sinceId)) {
+          if (ev.kind === 'call') {
+            emit({ type: 'tool.called', payload: { name: ev.name, args: ev.args, call_id: ev.callId ?? null, source: 'transcript' } });
+            opts.onProgress?.({ kind: 'tool', name: ev.name, args: ev.args, callId: ev.callId });
+            continue;
+          }
+          const bytes = Buffer.byteLength(ev.text);
+          const inline = bytes <= 2000;
+          const blob = inline ? undefined : store.blob(ev.text);
           emit({
             type: 'tool.result',
             payload: {
-              name: r.name,
-              is_error: r.isError,
-              bytes: Buffer.byteLength(r.text),
-              ...(inline ? { text: r.text } : { blob: blob!.hash, truncated: true }),
+              name: ev.name,
+              call_id: ev.callId ?? null,
+              is_error: ev.isError,
+              bytes,
+              blocks: ev.blocks,
+              ...(inline ? { text: ev.text } : { blob: blob!.hash, truncated: true }),
             },
           });
-          opts.onProgress?.({ kind: 'toolResult', name: r.name, text: r.text, isError: r.isError });
-        }
-        const emitted = new Set(events.filter((e) => e.type === 'tool.called').map((e) => (e.payload as any).name));
-        for (const c of calls) {
-          if (emitted.has(c.name)) continue;
-          emit({ type: 'tool.called', payload: { name: c.name, args: c.args, source: 'transcript' } });
-          // Fast tools (grep/find/ls) often finish between progress callbacks and the watch misses them;
-          // this second pass makes them visible in the UI instead of only in events
-          opts.onProgress?.({ kind: 'tool', name: c.name, args: c.args });
+          opts.onProgress?.({ kind: 'toolResult', name: ev.name, text: ev.text, isError: ev.isError, callId: ev.callId });
         }
       } catch { /* 读不到转写不影响主流程 */ }
 
@@ -426,29 +461,37 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
 
     async compact(instructions?: string) {
       const taskId = await conv.compact(instructions, BACKGROUND_CONTEXT);
-      // Wait for the summary: "queued" tells the user nothing, and the event below needs the result.
+      // Wait for the task: the outcome (not the newest entry in the table) says what happened.
       const settled: any = await harness.waitForTask(taskId, BACKGROUND_CONTEXT).catch(() => undefined);
-      // CompactionResult only carries ids. The summary itself is the model message of the
-      // `pi.compaction` entry, so read the newest such entry and measure its text.
-      let summaryChars = 0;
-      let summarized = 0;
-      const page: any = await conv.entries({ order: 'descending' } as any, 6, undefined, BACKGROUND_CONTEXT);
-      const items: any[] = page?.items ?? [];
-      const comp = items.find((it) => String(it.kind).includes('compaction'));
-      if (comp) {
-        summaryChars = (comp.model ?? []).reduce((n: number, msg: any) => n + textOf(msg?.content).length, 0);
-        // Entries replaced by the summary: everything older than the compaction entry.
-        summarized = items.slice(items.indexOf(comp) + 1).length;
+      const outcome = settled?.state?.outcome;
+      const finish = (status: CompactStatus, summaryChars = 0, error?: string) => {
+        if (status !== 'noop') {
+          store.append({
+            type: 'context.compacted',
+            run_id: `r-${randomUUID().slice(0, 8)}`,
+            payload: { trigger: 'manual', instructions: instructions ?? null, status, summary_chars: summaryChars, ...(error ? { error } : {}) },
+          });
+        }
+        return { status, summaryChars, ...(error ? { error } : {}) };
+      };
+      if (outcome?.status !== 'completed') {
+        return finish('failed', 0, String(outcome?.error?.message ?? outcome?.status ?? 'unknown'));
       }
-      // Nothing to summarize (short conversation) is a no-op, not an event worth recording.
-      if (summaryChars > 0) {
-        store.append({
-          type: 'context.compacted',
-          run_id: `r-${randomUUID().slice(0, 8)}`,
-          payload: { trigger: 'manual', instructions: instructions ?? null, summarized, summary_chars: summaryChars },
-        });
+      // CompactionResult names what it wrote: an entry id, or a submission that still has to land.
+      const result = outcome.result ?? {};
+      let entryId: any = result.entryId;
+      if (!entryId && result.submissionId) {
+        const sub = await harness.submission(result.submissionId, BACKGROUND_CONTEXT);
+        const placed: any = await sub?.wait(BACKGROUND_CONTEXT).catch(() => undefined);
+        entryId = placed?.entry;
       }
-      return { summarized, summaryChars };
+      if (!entryId) return finish('noop'); // nothing to summarize: a no-op, not a success
+      const comp = await findEntry(conv, entryId);
+      if (!comp) return finish('failed', 0, '压缩条目没有出现在转写里');
+      // The summary is durable's wrapper around our text: measure our text, not the wrapper.
+      const wrapped = (comp.model ?? []).map((m: any) => textOf(m?.content)).join('');
+      const summary = wrapped.replace(/^[\s\S]*?<summary>\n?/, '').replace(/\n?<\/summary>[\s\S]*$/, '');
+      return finish('compacted', summary.length);
     },
 
     async lastAnswer() {

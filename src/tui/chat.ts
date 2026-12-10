@@ -216,6 +216,14 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
     });
   };
 
+  // Tool results: one block per call, toggled by Ctrl+O (pi's app.tools.expand)
+  const toolBlocks: { comp: Text; text: string; name: string; isError: boolean }[] = [];
+  let toolsExpanded = false;
+  const renderToolBlocks = () => {
+    for (const b of toolBlocks) b.comp.setText('  ' + toolResultLine(b.name, b.text, b.isError, toolsExpanded));
+    tui.requestRender();
+  };
+
   /** `/tree`: an actual picker over the session tree, not a flat text dump */
   const pickTree = async () => {
     const rows = (await opt.ctx?.treeList?.()) ?? [];
@@ -226,7 +234,7 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         Math.min(rows.length, 12),
         listTheme,
       );
-      const hint = new Text(dim('会话树（Enter 切过去 · ↑↓ 选 · Esc 取消）'), 1, 0);
+      const hint = new Text(dim('会话树（会话级：Enter 切到该会话 · ↑↓ 选 · Esc 取消；分支折叠与逐条消息定位还没做）'), 1, 0);
       out.addChild(hint);
       out.addChild(list);
       tui.setFocus(list);
@@ -278,8 +286,10 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         out.addChild(new Text(dim(toolLine(name, args)), 1, 0));
         tui.requestRender();
       }, (name, text, isError) => {
-        // Result folded to one line; the full body lives in the event stream or a blob
-        out.addChild(new Text(dim('  ' + toolResultLine(name, text, isError)), 1, 0));
+        // One block per result, folded to a line until Ctrl+O expands it
+        const comp = new Text('  ' + toolResultLine(name, text, isError, toolsExpanded), 1, 0);
+        toolBlocks.push({ comp, text, name, isError });
+        out.addChild(comp);
         tui.requestRender();
       });
       // Watch updates may lag behind the final answer.
@@ -372,6 +382,12 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
         out.addChild(new Text(dim(`[图片] 已贴入 ${Math.round(img.length / 1024)} KB，随下一条消息发出`), 1, 0));
         tui.requestRender();
       })();
+      return { consume: true };
+    }
+    if (matchesKey(data, 'ctrl+o')) {
+      toolsExpanded = !toolsExpanded;
+      renderToolBlocks();
+      out.addChild(new Text(dim(toolsExpanded ? '（工具输出已展开，Ctrl+O 收起）' : '（工具输出已收起）'), 1, 0));
       return { consume: true };
     }
     if (!matchesKey(data, 'ctrl+c')) return;

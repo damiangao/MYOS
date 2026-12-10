@@ -130,8 +130,12 @@ function whichSync(bin: string): string | undefined {
  * One collapsed line for a tool result, Claude Code style: a `|_` marker plus the first useful line.
  * Full output stays in the event stream (or its blob); the UI never prints it all.
  */
-export function toolResultLine(name: string, text: string, isError: boolean): string {
-  const first = text.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+export function toolResultLine(name: string, text: string, isError: boolean, expanded = false): string {
+  if (expanded) {
+    // Expanded: every line, marked so a long dump is still recognisably one result
+    return text.split('\n').map((l) => `   ${l}`).join('\n');
+  }
+  const first = text.split('\n').map((l) => l.trim()).find(Boolean) ?? '(无文本输出)';
   const body = first.length > 120 ? `${first.slice(0, 120)}…` : first;
   const lines = text.split('\n').filter((l) => l.trim()).length;
   const more = lines > 1 ? `  (+${lines - 1} 行)` : '';
