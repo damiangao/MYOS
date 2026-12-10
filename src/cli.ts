@@ -486,6 +486,7 @@ export async function main(argv: string[]): Promise<number> {
     try {
       await startChatTui({
         title, hints, trust: trustPrompt, home: projHome, ctx: sessionCtx,
+        inline: rest.includes('--inline'),
         cwd: cwd.split('/').pop(),
         sessionId: session.id,
         loadHistory: () => session.history(12),

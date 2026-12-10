@@ -6,7 +6,7 @@
  *
  * 用 pi-tui（pi 自己的界面库），不自研渲染。
  */
-import { Container, Editor, Loader, Markdown, ProcessTerminal, SelectList, Text, TuiMainScreen, matchesKey } from '@earendil-works/pi-tui';
+import { Container, Editor, Loader, Markdown, ProcessTerminal, ScrollView, SelectList, Text, TuiAltScreen, TuiMainScreen, VStack, matchesKey } from '@earendil-works/pi-tui';
 import { handleSlash, HELP } from './commands.ts';
 import { SlashAutocomplete, toolLine } from './interaction.ts';
 import { Footer } from './footer.ts';
@@ -69,7 +69,15 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   const themes = await piThemes();
   const mdTheme = themes?.markdown ?? markdownTheme;
   const listTheme = themes?.selectList ?? { selectedPrefix: cyan, selectedText: (s: string) => s, description: dim, scrollInfo: dim, noMatch: dim };
-  const tui = new TuiMainScreen(new ProcessTerminal());
+  // 全屏（alt screen）才有滚动：转录区进 ScrollView，PageUp/PageDown 翻。
+  // 没有真实终端（管道、测试）时退回主屏模式，否则连启动都不该失败。
+  const terminal = new ProcessTerminal();
+  let tui: TuiAltScreen | TuiMainScreen;
+  const fullscreen = () => {
+    try { return new TuiAltScreen(terminal); } catch { return undefined; }
+  };
+  const alt = opt.inline ? undefined : fullscreen();
+  tui = alt ?? new TuiMainScreen(terminal);
   const out = new Container();
   const editor = new Editor(tui, editorTheme as any, { paddingX: 1 });
 
@@ -79,12 +87,24 @@ export async function startChatTui(opt: ChatTuiOptions): Promise<void> {
   out.addChild(new Text(dim('Enter 发送 · Ctrl-C 中断 · /exit 退出'), 1, 0));
   for (const h of opt.hints ?? []) out.addChild(new Text(yellow(h), 1, 0));
 
-  // shortcut: inline 模式（TuiMainScreen）没有滚动的布局引擎，ScrollView 在这里高度恒为 0、
-  // 什么也不画。可滚动的转录区要做成 fullscreen（TuiAltScreen + VStack + ScrollView），
-  // 那是独立一档工作，见 docs/plan/pi-scan.md 的 A4。这里先用普通容器，保证内容能看见。
-  tui.addChild(out);
-  tui.addChild(editor);
-  tui.addChild(footer);
+  if (alt) {
+    // 照 pi 的 chat-viewport：转录区可滚，底部 dock 固定（editor + footer）
+    const transcript = new ScrollView(out, { follow: 'end', primary: true, overscroll: 'chain', scrollbar: 'auto' });
+    const dock = new VStack([
+      { component: editor, shrink: 1, minSize: 3 },
+      { component: footer, shrink: 1, minSize: 0 },
+    ]);
+    // alt screen 不用 addChild：它要的是 layoutRoot（pi 的 fullscreenLayoutRoot 也是这么挂的）
+    alt.setLayoutRoot(new VStack([
+      { component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
+      { component: dock, basis: 'auto', grow: 0, shrink: 1, minSize: 1 },
+    ]));
+  } else {
+    // 主屏模式没有滚动布局引擎：ScrollView 在这里高度恒 0，只能普通堆叠
+    tui.addChild(out);
+    tui.addChild(editor);
+    tui.addChild(footer);
+  }
   tui.setFocus(editor);
 
   // 交互习惯对齐：`/` 触发命令补全，提交后进历史（↑/↓ 翻）

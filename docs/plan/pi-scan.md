@@ -93,7 +93,8 @@ pi-durable 导出 `ConversationTranscript`，负责分页、gap、"加载更早"
 | 成本 | `calculateCost` 接入：sol 一次 12k/400 ≈ `$0.0288`，deepseek ≈ `$0.0041` |
 | footer | 两行、右对齐、超宽截断（`visibleWidth`/`truncateToWidth`），字段照 pi：`↑↓R W CH% $ 上下文 (auto)` |
 | 工具可见 | `⏺ grep "pattern":"createRegistry"`、`⏺ read "path":…` 出现在对话流里（含快工具补报） |
-| 滚动 | **未完成**：inline 模式下 `ScrollView` 高度恒 0，需要 fullscreen（`TuiAltScreen` + `VStack`）才能滚；已记入待办 |
+| 滚动 | ✅ 已做：默认全屏（`TuiAltScreen.setLayoutRoot` + `ScrollView` + `VStack`），PageUp/PageDown 翻；`--inline` 保留主屏模式 |
+| 主题 | ✅ 改用 pi 的 `getMarkdownTheme` / `getSelectListTheme` / `initTheme` |
 
 ## 3. 修复顺序（先做能用，再做好看）
 

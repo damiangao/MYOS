@@ -18,7 +18,7 @@ feed() { sleep "$1"; printf '%s' "$2"; [ -n "${3:-}" ] && printf '\r'; }
   feed 2 '口令是什么？不知道就只回答不知道' enter
   sleep 18
   printf '/exit\r'; sleep 2
-) | timeout 90 script -q /dev/null bash -c "cd '$DIR' && myos" > "$OUT" 2>&1
+) | timeout 90 script -q /dev/null bash -c "cd '$DIR' && myos --inline" > "$OUT" 2>&1
 
 clean() { LC_ALL=C tr '\r' '\n' < "$OUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
 
@@ -51,7 +51,7 @@ BOUT=$(mktemp)
   printf '/thinking off\r'; sleep 0.2
   printf '\r'; sleep 3
   printf '/exit\r'; sleep 2
-) | timeout 60 script -q /dev/null bash -c "cd '$BUSY_DIR' && myos --approve --no-memory" > "$BOUT" 2>&1
+) | timeout 60 script -q /dev/null bash -c "cd '$BUSY_DIR' && myos --inline --approve --no-memory" > "$BOUT" 2>&1
 
 bclean() { LC_ALL=C tr '\r' '\n' < "$BOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
 if bclean | grep -aq '还在忙上一条'; then echo '  PASS 忙时提交保留输入'; else echo '  FAIL 忙时提交保留输入'; fails=$((fails+1)); fi
@@ -65,6 +65,8 @@ ROUT=$(mktemp)
   sleep 4; printf '\033[8;30;100t'; sleep 2; printf '/exit\r'; sleep 2
 ) | MYOS_HOME="$RESIZE_DIR/data" HOME="$RESIZE_DIR/home" timeout 30 \
     script -q /dev/null bash -c "cd '$RESIZE_DIR/proj' && myos --no-memory" > "$ROUT" 2>&1
+if LC_ALL=C grep -aq '1049h' "$ROUT"; then echo '  PASS 进入全屏（alt screen，可滚动）'; else echo '  FAIL 进入全屏'; fails=$((fails+1)); fi
+if LC_ALL=C grep -aq '1049l' "$ROUT"; then echo '  PASS 退出时恢复屏幕'; else echo '  FAIL 退出时恢复屏幕'; fails=$((fails+1)); fi
 if LC_ALL=C grep -aq 'invalidate is not a function' "$ROUT"; then echo '  FAIL resize 不崩溃'; fails=$((fails+1)); else echo '  PASS resize 不崩溃'; fi
 rm -rf "$RESIZE_DIR" "$ROUT"
 
@@ -78,7 +80,7 @@ else
 (
   sleep 4; printf '写一篇 3000 字的文章\r'; sleep 6; printf '\003'; sleep 3; printf '/exit\r'; sleep 2
 ) | DEEPSEEK_API_KEY="$DS_KEY" MYOS_HOME="$STUCK_DIR/data" HOME="$STUCK_DIR/home" timeout 40 \
-    script -q /dev/null bash -c "cd '$STUCK_DIR/proj' && myos --no-memory" > "$SOUT" 2>&1
+    script -q /dev/null bash -c "cd '$STUCK_DIR/proj' && myos --inline --no-memory" > "$SOUT" 2>&1
 sclean() { LC_ALL=C tr '\r' '\n' < "$SOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
 if sclean | grep -aq 'Ctrl-C 可中断'; then echo '  PASS 长请求显示已等待时间'; else echo '  FAIL 长请求显示已等待时间'; fails=$((fails+1)); fi
 if sclean | grep -aq '正在收尾'; then echo '  PASS Ctrl-C 能中断长请求'; else echo '  FAIL Ctrl-C 能中断长请求'; fails=$((fails+1)); fi
@@ -94,7 +96,7 @@ TOUT=$(mktemp)
   sleep 4; printf '\r'          # 默认项 = 这次不加载
   sleep 1; printf '/exit\r'; sleep 2
 ) | MYOS_HOME="$TRUST_DIR/data" HOME="$TRUST_DIR/home" timeout 30 \
-    script -q /dev/null bash -c "cd '$TRUST_DIR/proj' && myos --no-memory" > "$TOUT" 2>&1
+    script -q /dev/null bash -c "cd '$TRUST_DIR/proj' && myos --inline --no-memory" > "$TOUT" 2>&1
 
 tclean() { LC_ALL=C tr '\r' '\n' < "$TOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
 if tclean | grep -aq '要不要加载'; then echo '  PASS 启动询问项目信任'; else echo '  FAIL 启动询问项目信任'; fails=$((fails+1)); fi
@@ -109,7 +111,7 @@ HOUT=$(mktemp)
   sleep 4; printf '/'; sleep 1; printf '\x1b'; sleep 0.3; printf '\x15'
   printf '/exit\r'; sleep 2
 ) | MYOS_HOME="$HABIT_DIR/data" HOME="$HABIT_DIR/home" timeout 40 \
-    script -q /dev/null bash -c "cd '$HABIT_DIR/proj' && myos --no-memory" > "$HOUT" 2>&1
+    script -q /dev/null bash -c "cd '$HABIT_DIR/proj' && myos --inline --no-memory" > "$HOUT" 2>&1
 
 hclean() { LC_ALL=C tr '\r' '\n' < "$HOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g;s/\x1b\][^\x07]*\x07//g'; }
 hcheck() { if hclean | grep -aq "$1"; then echo "  PASS $2"; else echo "  FAIL $2"; fails=$((fails+1)); fi; }
