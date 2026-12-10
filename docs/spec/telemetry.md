@@ -63,6 +63,11 @@ export OTEL_EXPORTER_OTLP_TRACES_HEADERS="x-tls-otel-tracetopic=...,x-tls-otel-a
 **未验证**：数据是否在 Langfuse 里正确显示（需要他的账号面板确认）。
 这里必须诚实：HTTP 200 只证明"送达"，不证明"后端能正确解析我们的 JSON"。
 
+**2026-12-10 实况**：之前一直没通——`HTTP 400 MissingAuthField`，因为 `x-tls-otel-apikey` 为空
+并且 tracetopic 是旧的。修正 header 后 `myos otel check` 返回 200 并打印 traceId。
+**但在面板里搜到那条 trace 之前，观测仍记为「未连通」**（这是用户定的规矩）。
+自检：`myos otel check` 会先查配置（端点后缀、空 header），再发最小 trace。
+
 ---
 
 ## 6. 还没做的

@@ -51,7 +51,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): OtlpConfig 
 }
 
 /** 稳定 id：同一 run/事件重发时不变，便于后端去重 */
-function hexId(seed: string, bytes: number): string {
+export function hexId(seed: string, bytes: number): string {
   return createHash('sha256').update(seed).digest('hex').slice(0, bytes * 2);
 }
 
@@ -129,6 +129,11 @@ export function buildTracePayload(events: Event[], cfg: OtlpConfig): any {
       scopeSpans: [{ scope: { name: 'myos' }, spans: [root, ...childSpans] }],
     }],
   };
+}
+
+/** 某次运行在 trace 后端里的 traceId（面板搜索用） */
+export function traceIdOf(runId: string): string {
+  return hexId(`trace:${runId}`, 16);
 }
 
 /** 旁路发送：永不抛、永不阻塞主流程 */

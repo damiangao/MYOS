@@ -58,10 +58,10 @@
 | 项 | pi 的行为 | MYOS 现状 |
 |---|---|---|
 | footer：↑↓ 用量、缓存命中率 | 两行布局、右对齐、超宽截断 | 无 |
-| footer：`$` 成本 | `calculateCost` | **恒为 0** |
+| footer：`$` 成本 | `calculateCost` | ✅ 已接（sol 12k/400 ≈ $0.0288） |
 | footer：上下文占用 `56.9%/1.0M (auto)` | `estimateContext` + 窗口 | ❌ |
 | 工具调用渲染（名称 + 参数 + 结果折叠） | 专用组件，含 diff | 只有一行 `⏺ grep …` |
-| 长输出滚动 | `ScrollView` | **翻不回去** |
+| 长输出滚动 | `ScrollView` | ❌ inline 模式高度恒 0，需 fullscreen |
 | 重试/压缩过程可见 | 状态提示 | ❌ |
 | 上下文压缩自动触发 | 阈值 + `modelOverrides` | 从未触发过 |
 

@@ -53,6 +53,7 @@ function usage(): void {
   myos feedback                  看已记下的判断
   myos state [--write]           查看 / 更新 STATE.md 的机器段
   myos coverage [--days N]       覆盖率（MYOS 活跃时长 / 总活跃时长）
+  myos otel check                发一个探针 trace 并打印 traceId（验证观测是否真的通）
   myos chat "<message>" [--driver pi-cli] [--dir <path>] [--tools a,b] [--home <dir>]
 `);
 }
@@ -184,6 +185,33 @@ export async function main(argv: string[]): Promise<number> {
     process.stdout.write(`${r.run_id} exit=${r.exitCode}\n`);
     if (r.exitCode !== 0 && r.stderr) process.stderr.write(r.stderr.slice(-800) + '\n');
     return r.exitCode === 0 ? 0 : 1;
+  }
+
+  if (cmd === 'otel') {
+    if (rest[0] !== 'check') { process.stderr.write('用法：myos otel check\n'); return 2; }
+    const tel = await import('./telemetry/otlp.ts');
+    const cfg = tel.configFromEnv();
+    if (!cfg) {
+      process.stderr.write('没有 OTEL 配置。需要：\n' +
+        '  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://<host>/v1/traces\n' +
+        '  OTEL_EXPORTER_OTLP_TRACES_HEADERS="x-tls-otel-tracetopic=…,x-tls-otel-apikey=…,x-tls-otel-region=…"\n');
+      return 3;
+    }
+    const problem = tel.configProblem(cfg);
+    if (problem) { process.stderr.write(`配置有问题：${problem}\n`); return 3; }
+    // 发一个最小 trace：能在面板里搜到 traceId 才算真的通
+    const runId = `r-otel${Date.now().toString(36).slice(-4)}`;
+    const now = new Date().toISOString();
+    const events: any[] = [
+      { seq: 1, ts: now, type: 'run.started', run_id: runId, correlation_id: 'c-probe', payload: { via: 'otel-check', model: 'probe/probe' } },
+      { seq: 2, ts: now, type: 'run.finished', run_id: runId, correlation_id: 'c-probe', payload: { status: 'ok' } },
+    ];
+    const r = await tel.exportTraces(events, cfg);
+    const traceId = tel.traceIdOf(runId);
+    if (!r.ok) { process.stderr.write(`失败：${r.error}\n`); return 1; }
+    process.stdout.write(`已发送。\n  traceId: ${traceId}\n  run: ${runId}\n  服务名: ${cfg.serviceName}\n` +
+      `去面板按 traceId 搜索；搜不到说明后端没真正存下，不能算通。\n`);
+    return 0;
   }
 
   if (cmd === 'coverage') {
