@@ -500,8 +500,9 @@ export async function main(argv: string[]): Promise<number> {
         ].join('\n');
       },
       compact: async (instructions?: string) => {
-        await session.compact(instructions);
-        return '已开始压缩（摘要生成后在下一轮生效）';
+        const r = await session.compact(instructions);
+        if (!r.summaryChars) return '当前上下文还不需要压缩（没有可总结的旧内容）';
+        return `已压缩：摘要 ${r.summaryChars} 字${r.summarized ? `，替换 ${r.summarized} 条旧内容` : ''}（下一轮生效）`;
       },
       copy: async () => {
         const text = await session.lastAnswer();

@@ -26,7 +26,7 @@
 | `/resume` 选择器（可搜、可跨目录） | `SessionSelectorComponent` + `fuzzyFilter`，Tab 含其它目录 | 有选择列表，无过滤、无跨目录 |
 | `/name` 会话命名 | 设置显示名 | ✅ meta 文件，选择器与 `/session` 都显示 |
 | `/session` 会话信息与统计 | 当前会话的模型/token/成本 | ✅ 模型/档位/上下文/累计用量与成本 |
-| `/compact [指令]` 手动压缩 | 可带自定义指令 | ✅ 调 durable 的 compact；**端到端未实测** |
+| `/compact [指令]` 手动压缩 | 可带自定义指令 | ✅ 端到端实测：长会话产出 `pi.compaction` 摘要、记 `context.compacted{trigger:'manual'}`；短会话明确回「不需要压缩」 |
 | `/fork` 从某条消息分叉 | 新会话，从该消息起 | ✅ durable 原生 `fork(at)`，父子关系进索引 |
 | `/tree` 会话内导航 | 分支树 | 🟡 文本树（父子关系与当前标记），无交互折叠 |
 | `/clone` 复制当前分支 | 新会话副本 | ✅ 在末尾 fork |

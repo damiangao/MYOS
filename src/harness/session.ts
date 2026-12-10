@@ -92,8 +92,8 @@ export interface HarnessSession {
   history(limit?: number): Promise<HistoryItem[]>;
   /** Cumulative usage and context fill (footer) */
   stats(): Promise<SessionStats>;
-  /** Manual compaction (durable's compact; the summary lands asynchronously) */
-  compact(instructions?: string): Promise<void>;
+  /** Manual compaction; resolves after the summary lands, returning what it did */
+  compact(instructions?: string): Promise<{ summarized: number; summaryChars: number }>;
   /** Text of the last answer (for /copy) */
   lastAnswer(): Promise<string | undefined>;
   /** Fork a new session from one user message and return the new public id */
@@ -408,7 +408,30 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     },
 
     async compact(instructions?: string) {
-      await conv.compact(instructions, BACKGROUND_CONTEXT);
+      const taskId = await conv.compact(instructions, BACKGROUND_CONTEXT);
+      // Wait for the summary: "queued" tells the user nothing, and the event below needs the result.
+      const settled: any = await harness.waitForTask(taskId, BACKGROUND_CONTEXT).catch(() => undefined);
+      // CompactionResult only carries ids. The summary itself is the model message of the
+      // `pi.compaction` entry, so read the newest such entry and measure its text.
+      let summaryChars = 0;
+      let summarized = 0;
+      const page: any = await conv.entries({ order: 'descending' } as any, 6, undefined, BACKGROUND_CONTEXT);
+      const items: any[] = page?.items ?? [];
+      const comp = items.find((it) => String(it.kind).includes('compaction'));
+      if (comp) {
+        summaryChars = (comp.model ?? []).reduce((n: number, msg: any) => n + textOf(msg?.content).length, 0);
+        // Entries replaced by the summary: everything older than the compaction entry.
+        summarized = items.slice(items.indexOf(comp) + 1).length;
+      }
+      // Nothing to summarize (short conversation) is a no-op, not an event worth recording.
+      if (summaryChars > 0) {
+        store.append({
+          type: 'context.compacted',
+          run_id: `r-${randomUUID().slice(0, 8)}`,
+          payload: { trigger: 'manual', instructions: instructions ?? null, summarized, summary_chars: summaryChars },
+        });
+      }
+      return { summarized, summaryChars };
     },
 
     async lastAnswer() {
