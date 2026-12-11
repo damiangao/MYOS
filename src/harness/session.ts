@@ -100,8 +100,6 @@ export interface HarnessSession {
    * so isolation and usage come from durable; this only records the parent-child event.
    */
   delegate(requests: DelegateRequest[], rt: DelegateRuntime, context?: any): Promise<DelegateOutcome[]>;
-  /** Read-only extensions children run with (parallel children must not write the same workspace) */
-  childExtensions(): Promise<any[]>;
   /** Text of the last answer (for /copy) */
   lastAnswer(): Promise<string | undefined>;
   /** Fork a new session from one user message and return the new public id */
@@ -221,13 +219,6 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
     if (thinkingLevel !== saved.thinkingLevel) await conv.configure({ thinkingLevel }, BACKGROUND_CONTEXT);
   }
 
-  // Children get read-only tools: writer, shell and `delegate` itself are excluded
-  const CHILD_TOOLS = ['read', 'grep', 'find', 'ls'];
-  let childExt: Promise<any[]> | undefined;
-  const childExtensions = () => (childExt ??= buildRegistry({
-    cwd: o.cwd, tools: CHILD_TOOLS, images: false, trustProjectSkills: policy.trustProjectSkills,
-  }).then((r) => r.extensions));
-
   let pendingExport: Promise<unknown> | null = null;
   /** Usage of the latest response, used to compute context fill */
   let lastUsage: any;
@@ -273,6 +264,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         events.push(store.append({ ...e, run_id, correlation_id }));
 
       currentRunId = run_id;
+      const usageBefore = await conversationUsage(harness, conv.id);
       const recall = opts.memory ? await opts.memory.recall(input) : null;
       const prefix = recall ? renderRecall(recall) : '';
       const { model = o.model, thinkingLevel } = await conv.agent(BACKGROUND_CONTEXT);
@@ -439,9 +431,16 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         }
       } catch { /* 读不到转写不影响主流程 */ }
 
-      // Scope: this conversation's ledger, not every conversation in the store (children have their own)
-      const usage = (await conversationUsage(harness, conv.id)) ?? await harness.usage(BACKGROUND_CONTEXT);
-      emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage } });
+      const total = await conversationUsage(harness, conv.id);
+      const usage = total && {
+        input: total.input - (usageBefore?.input ?? 0),
+        output: total.output - (usageBefore?.output ?? 0),
+        cacheRead: total.cacheRead - (usageBefore?.cacheRead ?? 0),
+        cacheWrite: total.cacheWrite - (usageBefore?.cacheWrite ?? 0),
+        totalTokens: total.totalTokens - (usageBefore?.totalTokens ?? 0),
+        cost: { total: total.cost.total - (usageBefore?.cost.total ?? 0) },
+      };
+      emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage: usage ?? null } });
       currentRunId = undefined;
       currentAbort = undefined;
       delegateUsed.delete(run_id);
@@ -488,8 +487,6 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       recordSession(o.home, { id: newId, convId: Number(forked.id), parent: id });
       return newId;
     },
-
-    childExtensions,
 
     async delegate(requests: DelegateRequest[], rt: DelegateRuntime, context?: any) {
       const parentRunId = currentRunId;

@@ -338,8 +338,6 @@ export async function main(argv: string[]): Promise<number> {
     const delegateRuntime = () => ({
       models, cwd,
       rules: undefined as string | undefined,
-      // Children run read-only so parallel scans cannot write the same workspace
-      childExtensions: () => session.childExtensions(),
       resolveTier: (want: 'weak' | 'strong') => {
         const r = profile.tiers[want];
         // thinking comes from the profile: the weak tier is configured for `max`, and durable defaults to `off`
@@ -352,7 +350,7 @@ export async function main(argv: string[]): Promise<number> {
       model: { provider: ref.provider, modelId: ref.model },
       thinkingLevel: ref.thinking,
       // The delegate tool needs a live session; the closure resolves at call time
-      policy: { delegate: () => (session ? { run: (reqs, rt) => session.delegate(reqs, rt), rt: delegateRuntime() } : undefined) },
+      policy: { delegate: () => (session ? { run: (reqs, rt, context) => session.delegate(reqs, rt, context), rt: delegateRuntime() } : undefined) },
     };
     // When the startup prompt chose to load, reopening must carry approve (the original flag is only a flag)
     let approved = rest.includes('--approve');

@@ -39,12 +39,6 @@ export interface DelegateRuntime {
   cwd: string;
   /** Resolve a tier to a concrete model ref plus the thinking level configured for that tier */
   resolveTier: (tier: DelegateTier) => { provider: string; modelId: string; thinking?: string } | undefined;
-  /**
-   * Read-only extensions for children. Parallel children share one workspace, so they get
-   * read/grep/find/ls and no writer, no shell, and no `delegate` (no grandchildren).
-   */
-  childExtensions: () => Promise<any[]>;
-  /** Project rules the child inherits (AGENTS.md + STATE.md) */
   rules?: string;
 }
 
@@ -76,6 +70,10 @@ export async function runDelegate(
   }
   const label = `${ref.provider}/${ref.modelId}`;
   let conv: any;
+  const accounting = async () => {
+    const usage = conv ? await conversationUsage(harness, conv.id) : undefined;
+    return { usage, cost: usageCost(usage) };
+  };
   try {
     conv = await harness.createConversation({
       ownership: 'independent',
@@ -83,25 +81,32 @@ export async function runDelegate(
         model: { provider: ref.provider, modelId: ref.modelId },
         thinkingLevel: ref.thinking,
         instructions: [rt.rules ?? '', ROLE_PROMPTS[req.role ?? ''] ?? ''].filter(Boolean).join('\n\n'),
-        extensions: await rt.childExtensions(),
+        extensions: [{ name: 'myos-tools' }, { name: 'myos-guard' }],
+        tools: ['read', 'grep', 'find', 'ls', 'skill'].map((name) => ({ name })),
       },
     } as any, context);
-    // Ctrl-C on the parent turn must stop the child, not leave it running in the background
-    const onParentAbort = () => { void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
+    signal?.throwIfAborted();
+    let abortChild: Promise<void> | undefined;
+    const onParentAbort = () => { abortChild ??= conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
     signal?.addEventListener('abort', onParentAbort, { once: true });
     let settled: any;
     try {
       const sub = await conv.submit({ type: 'input', content: req.task }, context);
+      if (signal?.aborted) {
+        await conv.abort(BACKGROUND_CONTEXT);
+        signal.throwIfAborted();
+      }
       settled = await sub.wait(context);
     } finally {
       signal?.removeEventListener('abort', onParentAbort);
+      await abortChild;
     }
     if (settled?.status !== 'done') {
       // `reason` is a short code (model_error); the message says what actually went wrong
       const detail = settled?.detail ?? settled?.error?.message ?? settled?.reason ?? settled?.status ?? 'unknown';
       return {
         task: req.task, tier, role: req.role, status: 'failed', text: '', model: label,
-        conversation_id: String(conv.id), error: String(detail),
+        conversation_id: String(conv.id), error: String(detail), ...await accounting(),
       };
     }
     const entry: any = await conv.commit((tx: any) => tx.entry(AssistantEntry, settled.answer), context);
@@ -121,7 +126,8 @@ export async function runDelegate(
     if (conv) await conv.abort(BACKGROUND_CONTEXT).catch(() => {});
     return {
       task: req.task, tier, role: req.role, status: 'failed', text: '',
-      model: label, conversation_id: conv ? String(conv.id) : undefined, error: (e as Error).message.slice(0, 300),
+      model: label, conversation_id: conv ? String(conv.id) : undefined, error: String((e as Error)?.message ?? e).slice(0, 300),
+      ...await accounting(),
     };
   }
 }

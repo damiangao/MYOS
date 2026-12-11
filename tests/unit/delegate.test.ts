@@ -6,6 +6,31 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createModels, fauxProvider, fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai';
 import { openSession, type HarnessSession } from '../../src/harness/session.ts';
+import { runDelegate } from '../../src/harness/delegate.ts';
+
+test('cancellation during conversation creation prevents submission', async () => {
+  const controller = new AbortController();
+  const models = createModels();
+  let submissions = 0;
+  let aborts = 0;
+  const harness = {
+    async createConversation() {
+      await Promise.resolve();
+      controller.abort();
+      return {
+        id: 1,
+        async submit() { submissions++; throw new Error('unexpected submission'); },
+        async abort() { aborts++; },
+      };
+    },
+  };
+  const child = await runDelegate({ task: 'inspect' }, {
+    models, cwd: tmpdir(), resolveTier: () => ({ provider: 'faux', modelId: 'fixture' }),
+  }, { harness, signal: controller.signal });
+  assert.equal(child.status, 'failed');
+  assert.equal(submissions, 0);
+  assert.equal(aborts, 1);
+});
 
 async function setup(script: any[]) {
   const dir = mkdtempSync(join(tmpdir(), 'delegate-'));
@@ -15,14 +40,12 @@ async function setup(script: any[]) {
   faux.setResponses(script);
   const rt = {
     models, cwd: dir,
-    // No tools in the fake child: this test is about orchestration, not tool use
-    childExtensions: async () => [],
     resolveTier: () => ({ provider: m.provider, modelId: m.id, thinking: 'max' }),
   };
   let session: HarnessSession | undefined;
   const s = await openSession({
     home: join(dir, 'data'), cwd: dir, models, model: { provider: m.provider, modelId: m.id },
-    policy: { delegate: () => (session ? { run: (rq: any, r: any) => session!.delegate(rq, r), rt } : undefined) },
+    policy: { delegate: () => (session ? { run: (rq: any, r: any, context: any) => session!.delegate(rq, r, context), rt } : undefined) },
   });
   session = s;
   return { s, dir, faux, home: join(dir, 'data'), models, m };
@@ -175,16 +198,50 @@ test('a cancelled parent turn stops its child instead of waiting for it', async 
   }
 });
 
-test('children get a read-only tool set: no writer, no shell, no nested delegate', async () => {
-  const { s, models, m } = await setup([]);
+test('the running child cannot use write, shell or nested delegate tools', async () => {
+  const names = ['write', 'edit', 'bash', 'delegate'];
+  const { s, faux } = await setup([
+    callDelegate({ task: 'inspect' }),
+    fauxAssistantMessage(names.map((name) => fauxToolCall(name, {}, { id: `blocked-${name}` })), { stopReason: 'toolUse' }),
+    (ctx: any) => {
+      const results = ctx.messages.filter((m: any) => m.role === 'toolResult');
+      assert.deepEqual(results.map((m: any) => m.toolName).sort(), [...names].sort());
+      for (const r of results) assert.match(JSON.stringify(r.content), /is not available/);
+      return fauxAssistantMessage('child checked');
+    },
+    fauxAssistantMessage('parent done'),
+  ]);
   try {
-    const exts = await s.childExtensions();
-    const names = exts.flatMap((e: any) => (e.tools ?? []).map((t: any) => t.name));
-    // skill stays: it only reads SKILL.md bodies, and a child may want a project skill
-    assert.deepEqual(names.sort(), ['find', 'grep', 'ls', 'read', 'skill']);
-    assert.ok(!names.includes('write') && !names.includes('edit') && !names.includes('bash'));
-    assert.ok(!names.includes('delegate'));
-    assert.equal(exts.length, 2); // tools + guard, mirroring the parent's shape
-    void models; void m;
+    const result = await s.ask('go');
+    assert.equal(result.answer, 'parent done');
+    assert.match(String((result.events.find((e) => e.type === 'tool.result')?.payload as any)?.text), /child checked/);
+    assert.equal(faux.state.callCount, 4);
+  } finally { await s.close(); }
+});
+
+test('two parent rounds record their own usage while stats remain cumulative', async () => {
+  const { s } = await setup([fauxAssistantMessage('x'.repeat(80)), fauxAssistantMessage('done')]);
+  try {
+    const first = await s.ask('first');
+    const second = await s.ask('second');
+    assert.equal((first.events.find((e) => e.type === 'run.finished')?.payload as any).usage.output, 20);
+    assert.equal((second.events.find((e) => e.type === 'run.finished')?.payload as any).usage.output, 1);
+    assert.equal((await s.stats()).output, 21);
+  } finally { await s.close(); }
+});
+
+test('failed children retain usage from completed requests', async () => {
+  const { s, home } = await setup([
+    callDelegate({ task: 'inspect' }),
+    fauxAssistantMessage([fauxToolCall('ls', { path: '.' })], { stopReason: 'toolUse' }),
+    fauxAssistantMessage('', { stopReason: 'error', errorMessage: 'child provider down' }),
+    fauxAssistantMessage('parent done'),
+  ]);
+  try {
+    assert.equal((await s.ask('go')).answer, 'parent done');
+    const child = eventsOf(home).find((e) => e.type === 'run.finished' && e.payload.children).payload.children[0];
+    assert.equal(child.status, 'failed');
+    assert.ok(child.usage.output > 0);
+    assert.equal(typeof child.cost, 'number');
   } finally { await s.close(); }
 });
