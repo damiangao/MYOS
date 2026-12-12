@@ -44,7 +44,7 @@ export function familyOf(m: ModelRef): string {
   return `${m.provider}:${n}`;
 }
 
-export interface ProfileProblem { code: string; message: string }
+export interface ProfileProblem { code: string; message: string; /** `warn` keeps the profile loadable: it flags a weak signal, not an unsafe config */ severity?: 'warn' }
 
 export function validateProfile(p: Profile): ProfileProblem[] {
   const out: ProfileProblem[] = [];
@@ -65,7 +65,7 @@ export function validateProfile(p: Profile): ProfileProblem[] {
     }
   }
   if (p.tiers?.weak && p.tiers?.strong && familyOf(p.tiers.weak) === familyOf(p.tiers.strong)) {
-    out.push({ code: 'tier-gap', message: 'weak 与 strong 同族，档位差可能不足以测出信号' });
+    out.push({ code: 'tier-gap', message: 'weak 与 strong 同族，档位差可能不足以测出信号', severity: 'warn' });
   }
   return out;
 }
@@ -73,7 +73,10 @@ export function validateProfile(p: Profile): ProfileProblem[] {
 export function loadProfile(path: string): Profile {
   const p = YAML.parse(readFileSync(path, 'utf8')) as Profile;
   const problems = validateProfile(p);
-  if (problems.length) throw new Error(problems.map((x) => `[${x.code}] ${x.message}`).join('\n'));
+  const errors = problems.filter((x) => x.severity !== 'warn');
+  if (errors.length) throw new Error(errors.map((x) => `[${x.code}] ${x.message}`).join('\n'));
+  // Warnings go to stderr so they are visible without blocking startup
+  for (const w of problems) process.stderr.write(`[${w.code}] ${w.message}\n`);
   return p;
 }
 

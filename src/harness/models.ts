@@ -129,8 +129,16 @@ export function buildModels(profile: Profile): Models {
     if (needBuiltin.has(p.id)) models.setProvider(p);
   }
 
-  // 2) Direct relays: grouped by (provider, baseUrl) as custom providers
+  // 2) Direct relays: one provider per id, with every model the profile maps onto it
+  //    (weak and strong may share nexus-codex; registering twice would drop the first model list)
+  const relays = new Map<string, ModelRef[]>();
   for (const ref of refs.filter((r) => r.baseUrl)) {
+    const group = relays.get(ref.provider) ?? [];
+    group.push(ref);
+    relays.set(ref.provider, group);
+  }
+  for (const [id, group] of relays) {
+    const ref = group[0]!;
     const key = readKey(ref);
     if (!key) {
       // Do not fail globally: using only the weak tier should not be blocked by the strong tier's key
@@ -139,10 +147,10 @@ export function buildModels(profile: Profile): Models {
     }
     const anthropic = ref.protocol === 'anthropic';
     const provider = createProvider({
-      id: ref.provider,
-      name: ref.provider,
-      auth: { apiKey: envApiKeyAuth(`${ref.provider} key`, [ref.apiKeyEnv ?? `${ref.provider.toUpperCase()}_API_KEY`]) },
-      models: [relayModel(ref)],
+      id,
+      name: id,
+      auth: { apiKey: envApiKeyAuth(`${id} key`, [ref.apiKeyEnv ?? `${id.toUpperCase()}_API_KEY`]) },
+      models: group.map(relayModel),
       api: (anthropic
         ? { 'anthropic-messages': anthropicApi }
         : { 'openai-completions': openaiApi }) as any,

@@ -35,7 +35,7 @@ cd ~/your-project   # cwd is the workspace, same as pi
 myos                # interactive TUI
 ```
 
-Node ≥ 24 only. The default `weak` tier is `meta/muse-ember-1.1:free` (OpenRouter free tier) and `strong` is `gpt-6.3-astra`; if a key is missing, startup tells you which one.
+Node ≥ 24 only. The default `weak` tier is `gpt-6.2-sol` (low) and `strong` is `gpt-6.3-astra`; if a key is missing, startup tells you which one.
 
 ```bash
 myos --plain        # long-lived REPL without TUI (pipes, remote, debugging)
@@ -65,9 +65,10 @@ myos feedback       # review recorded judgements
 ```yaml
 tiers:
   weak:
-    provider: openrouter
-    model: meta/muse-ember-1.1:free
-    thinking: max          # default thinking level for new sessions
+    provider: nexus-codex
+    model: gpt-6.2-sol
+    baseUrl: https://…/codex_pro
+    thinking: low          # default thinking level for new sessions
   strong:
     provider: nexus-codex
     model: gpt-6.3-astra

@@ -1,8 +1,8 @@
 # 设备/预算相关的模型映射。recipe 里只写 tier，不写模型（spec/recipe-format.md §4）。
 #
-# 角色约定（2026-12-08；weak 2026-12-12 改，strong 2026-12-12 改）：
+# 角色约定（2026-12-08；weak 2026-12-12 改回 sol low）：
 #   计划 / 判断类节点 → strong（gpt-6.3-astra，272K 封顶）
-#   干活类节点       → weak（muse-ember-1.1:free via openrouter）
+#   干活类节点       → weak（gpt-6.2-sol low，同上游 codex_pro）
 #   打分             → judge（opus 5.5，三族里最强，且与另两族不同族）
 profile: 1
 id: default
@@ -10,16 +10,13 @@ device: mac-m4
 
 tiers:
   weak:
-    provider: openrouter
-    model: meta/muse-ember-1.1:free
+    provider: nexus-codex
+    model: gpt-6.2-sol
     protocol: openai
-    baseUrl: https://openrouter.ai/api/v1   # explicit baseUrl: route through MYOS's relay path so samplingParams (provider routing) applies
-    thinking: max          # catalog maps max→max; 经 pi 实测可接受。免费档，上游为 Google
-    # 该模型只有 Google / Meta 两家上游；Google 共享池频繁 429，Meta 走 JP 节点 3/3 稳定
-    samplingParams:
-      provider:
-        order: [Meta]
-        allow_fallbacks: false
+    baseUrl: https://nexusacc.itssx.com/api/codex/codex_pro
+    apiKeyEnv: MYOS_NEXUS_KEY
+    contextWindow: 272000
+    thinking: low          # 同上游同档位对照：sol low 与 astra low 正确率相当，sol 略快（4.7s vs 6.4s）
   strong:
     provider: nexus-codex
     model: gpt-6.3-astra
@@ -55,7 +52,7 @@ models:
     protocol: anthropic
     baseUrl: https://nexusacc.itssx.com/api/claude_code/mixed_cc_pro_max
     apiKeyEnv: MYOS_NEXUS_KEY
-  # sol / muse-ember 就是 strong / weak 档本身，不再重复声明：
+  # sol / astra 就是 weak / strong 档本身，不再重复声明：
   # 同一 provider 被声明两次时，后注册的会覆盖前一个的元数据（实测 contextWindow 被盖回 200000）
 
 # 为什么 judge 必须换族：judge 偏爱自己的输出。若 judge 与某档同族，

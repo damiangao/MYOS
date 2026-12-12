@@ -9,11 +9,12 @@ const base = (): Profile => YAML.parse(readFileSync(new URL('../../profiles/defa
 
 test('默认 profile 通过校验', () => {
   const p = base();
-  assert.deepEqual(validateProfile(p), []);
+  // weak and strong are both gpt models now: tier-gap is a warning, not a load error
+  assert.deepEqual(validateProfile(p), [{ code: 'tier-gap', message: 'weak 与 strong 同族，档位差可能不足以测出信号', severity: 'warn' }]);
   assert.equal(resolveTier(p, 'strong').model, 'gpt-6.3-astra');
   assert.equal(p.judge.model, 'grok-4.7');
   assert.equal(p.judge_calibrate?.model, 'claude-opus-5-5');
-  assert.equal(resolveTier(p, 'weak').provider, 'openrouter');
+  assert.equal(resolveTier(p, 'weak').provider, 'nexus-codex');
 });
 
 test('judge 与 strong 同族时拒绝', () => {

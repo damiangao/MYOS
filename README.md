@@ -32,7 +32,7 @@ cd ~/your-project   # cwd 就是 workspace，和 pi 一样
 myos                # 进 TUI
 ```
 
-只需要 Node ≥ 24。默认 `weak` 用 `meta/muse-ember-1.1:free`（OpenRouter 免费档），`strong` 用 `gpt-6.3-astra`；不配 key 时会在启动时告诉你缺什么。
+只需要 Node ≥ 24。默认 `weak` 用 `gpt-6.2-sol`（low），`strong` 用 `gpt-6.3-astra`；不配 key 时会在启动时告诉你缺什么。
 
 ```bash
 myos --plain        # 无 TUI 的长驻 REPL（管道、远程、调试）
@@ -62,9 +62,10 @@ myos feedback       # 查看记下的判断
 ```yaml
 tiers:
   weak:
-    provider: openrouter
-    model: meta/muse-ember-1.1:free
-    thinking: max        # 新会话的默认思考档位
+    provider: nexus-codex
+    model: gpt-6.2-sol
+    baseUrl: https://…/codex_pro
+    thinking: low        # 新会话的默认思考档位
   strong:
     provider: nexus-codex
     model: gpt-6.3-astra

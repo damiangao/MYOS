@@ -23,14 +23,14 @@ test('/thinking 显示当前模型的档位，拒绝无效值，并保留会话�
     timeout: 10_000,
   });
 
-  assert.match(out, /可用档位：minimal \/ low \/ medium \/ high \/ xhigh \/ max/);
+  assert.match(out, /可用档位：low \/ medium \/ high \/ xhigh \/ max/);
   assert.match(out, /不支持的思考档位：invalid/);
   assert.match(out, /思考档位已设为 high/);
-  // muse-ember hides off: setting off is rejected, level stays high (incl. after reload)
-  assert.deepEqual([...out.matchAll(/当前思考档位：(\w+)/g)].map((m) => m[1]), ['max', 'medium', 'high', 'high', 'high']);
+  // sol hides off and minimal: setting off is rejected, level stops at high (incl. after reload)
+  assert.deepEqual([...out.matchAll(/当前思考档位：(\w+)/g)].map((m) => m[1]), ['low', 'medium', 'high', 'high', 'high']);
 });
 
-test('新会话用 profile 里的默认档位（weak=meta/muse-ember-1.1:free → max）', (t) => {
+test('新会话用 profile 里的默认档位（weak=gpt-6.2-sol → low）', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'myos-thinking-default-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const out = execFileSync(process.execPath, [cli, '--plain', '--no-memory'], {
@@ -40,8 +40,8 @@ test('新会话用 profile 里的默认档位（weak=meta/muse-ember-1.1:free �
     encoding: 'utf8',
     timeout: 10_000,
   });
-  assert.match(out, /当前思考档位：max/);
-  assert.match(out, /可用档位：minimal \/ low \/ medium \/ high \/ xhigh \/ max/);
+  assert.match(out, /当前思考档位：low/);
+  assert.match(out, /可用档位：low \/ medium \/ high \/ xhigh \/ max/);
 });
 
 test('退出时打印可用的 resume 命令，用它能接着上次的会话', (t) => {
