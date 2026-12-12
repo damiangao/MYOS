@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { parseRubric } from '../../src/eval/rubric.ts';
-import { parseJudgeOutput } from '../../src/eval/judge.ts';
+import { judge, parseJudgeOutput } from '../../src/eval/judge.ts';
 import { scoreRun } from '../../src/eval/score.ts';
 
 const rubric = parseRubric(readFileSync(new URL('../../evalsets/rubrics/delivery-check.rubric.yaml', import.meta.url), 'utf8'));
@@ -47,6 +47,27 @@ test('非 JSON 输出直接失败，不猜测', () => {
   const r = parseJudgeOutput('我觉得都挺好', rubric, allowed);
   assert.equal(r.ok, false);
   assert.equal(r.error, '输出不是 JSON');
+});
+
+test('configured judge thinking is forwarded as reasoning effort', async () => {
+  let seen: any;
+  const models = {
+    getModel: () => ({ provider: 'nexus-codex', model: 'gpt-6.3-astra' }),
+    complete: async (_model: any, _context: any, options: any) => {
+      seen = options;
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ v: [{ i: 'pagination', v: 'met', e: ['artifact.diff'] }] }) }],
+        usage: { totalTokens: 1 },
+      };
+    },
+  } as any;
+  const result = await judge(models, { provider: 'nexus-codex', model: 'gpt-6.3-astra', thinking: 'low' }, rubric, [
+    { id: 'artifact.design', kind: 'design', content: 'met' },
+    { id: 'artifact.diff', kind: 'diff', content: 'diff' },
+  ]);
+  assert.equal(seen.reasoningEffort, 'low');
+  assert.equal(result.ok, true);
+  assert.equal(result.verdicts.pagination?.value, 'met');
 });
 
 test('丢弃后的 verdicts 仍能算出分数', () => {

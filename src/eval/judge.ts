@@ -76,11 +76,15 @@ export async function judge(
   if (!model) return { verdicts: {}, dropped: 0, raw: '', ok: false, error: `judge 模型不存在：${ref.provider}/${ref.model}` };
   const { system, user } = buildJudgePrompt(rubric, artifacts);
   const allowed = new Set(artifacts.map((a) => a.id));
+  // Honor the configured judge thinking level; `complete` uses the API-specific reasoning option.
+  const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  const reasoningEffort = ref.thinking && levels.includes(ref.thinking) ? ref.thinking : undefined;
+  const options = reasoningEffort ? { reasoningEffort } : {};
   try {
     const r: any = await models.complete(model, {
       systemPrompt: system,
       messages: [{ role: 'user', content: user, timestamp: Date.now() }],
-    } as any, {});
+    } as any, options as any);
     const raw = Array.isArray(r.content)
       ? r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')
       : String(r.content ?? '');

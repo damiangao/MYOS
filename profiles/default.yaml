@@ -3,7 +3,7 @@
 # 角色约定（2026-12-08；weak 2026-12-12 改回 sol low）：
 #   计划 / 判断类节点 → strong（gpt-6.3-astra，272K 封顶）
 #   干活类节点       → weak（gpt-6.2-sol low，同上游 codex_pro）
-#   打分             → judge（opus 5.5，三族里最强，且与另两族不同族）
+#   打分             → judge（gpt-6.3-astra low；用户 2026-12-12 明确改用，接受同族自偏置）
 profile: 1
 id: default
 device: mac-m4
@@ -28,13 +28,15 @@ tiers:
   local: null                          # 暂无本地端点；装了 Ollama 再填
 
 judge:
-  provider: nexus-grok
-  model: grok-4.7
+  provider: nexus-codex
+  model: gpt-6.3-astra
   protocol: openai
-  baseUrl: https://nexusacc.itssx.com/api/grok
+  baseUrl: https://nexusacc.itssx.com/api/codex/codex_pro
   apiKeyEnv: MYOS_NEXUS_KEY
-  # 为什么不换更快的模型：glm-5.3-flash 单次 7.6s 但 α=0.372、翻转 61%、丢弃 12 条 —— 不可用。
-  # grok-4.7 单次 28s 但 α=0.890。judge 慢要靠并发解决，不能靠换个乱判的模型。
+  contextWindow: 272000
+  thinking: low            # 与消费端共用同一模型；低档保证 judge 回复仍保持结构化与可控成本
+  # 注意：此选择与 judge 异族原则冲突，validateProfile 会发出 judge-family 警告而不再阻止启动。
+  # 评测读数需结合 Opus 校准档复核，不能把同模型分数当作无偏测量。
 
 # 校准档：只在每代做一次 judge 可靠性校准，不参与日常打分（贵）
 judge_calibrate:

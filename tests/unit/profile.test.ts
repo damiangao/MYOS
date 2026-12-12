@@ -9,20 +9,24 @@ const base = (): Profile => YAML.parse(readFileSync(new URL('../../profiles/defa
 
 test('默认 profile 通过校验', () => {
   const p = base();
-  // weak and strong are both gpt models now: tier-gap is a warning, not a load error
-  assert.deepEqual(validateProfile(p), [{ code: 'tier-gap', message: 'weak 与 strong 同族，档位差可能不足以测出信号', severity: 'warn' }]);
+  const problems = validateProfile(p);
+  // The user chose Astra as judge, so same-family and tier-gap checks are warnings only.
+  assert.equal(problems.length, 3);
+  assert.ok(problems.every((x) => x.severity === 'warn'));
+  assert.deepEqual(problems.map((x) => x.code), ['judge-family', 'judge-family', 'tier-gap']);
   assert.equal(resolveTier(p, 'strong').model, 'gpt-6.3-astra');
-  assert.equal(p.judge.model, 'grok-4.7');
+  assert.equal(p.judge.model, 'gpt-6.3-astra');
+  assert.equal(p.judge.thinking, 'low');
   assert.equal(p.judge_calibrate?.model, 'claude-opus-5-5');
   assert.equal(resolveTier(p, 'weak').provider, 'nexus-codex');
 });
 
-test('judge 与 strong 同族时拒绝', () => {
+test('judge 与 strong 同族时警告', () => {
   const p = base();
   // strong is a gpt model; switching the judge to a gpt model makes them the same family
   p.judge = { provider: 'nexus-codex', model: 'gpt-6.2-sol' };
   const problems = validateProfile(p);
-  assert.ok(problems.some((x) => x.code === 'judge-family'), JSON.stringify(problems));
+  assert.ok(problems.filter((x) => x.code === 'judge-family').every((x) => x.severity === 'warn'), JSON.stringify(problems));
 });
 
 test('weak 与 strong 同族时给出提示', () => {

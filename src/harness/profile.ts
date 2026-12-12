@@ -61,6 +61,7 @@ export function validateProfile(p: Profile): ProfileProblem[] {
       out.push({
         code: 'judge-family',
         message: `${tier} 与 judge 同族（${judgeFamily}）：judge 会偏爱自己的输出，比较结果不可信`,
+        severity: 'warn', // Explicit profile choice; warn instead of blocking startup
       });
     }
   }
