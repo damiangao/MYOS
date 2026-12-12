@@ -62,10 +62,11 @@ myos                              # 进 TUI
 
 | 名字 | 模型 | 默认档位 | 上下文上限 |
 |---|---|---|---|
-| `weak`（默认） | deepseek-flash | max | 1000K |
-| `strong` | gpt-6.2-sol（中转） | high | 272K（超过按 2 倍计价） |
-| `opus` | claude-opus-5-5（中转） | 继承当前 | 200K |
-| `judge` | grok-4.7（评测用，不参与对话） | — | — |
+| `weak`（默认） | `gpt-6.2-sol` | `low` | 272K |
+| `strong` | `gpt-6.3-astra` | `low` | 272K |
+| `muse` | `meta/muse-ember:floor`（命名模型） | `low` | 1M |
+| `judge` | `gpt-6.3-astra`（评测用，不参与对话） | `low` | 272K |
+| `judge_calibrate` | `claude-opus-5-5`（校准） | 继承当前 | 200K |
 
 ### 扩展
 
