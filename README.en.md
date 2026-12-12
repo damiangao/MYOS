@@ -35,7 +35,7 @@ cd ~/your-project   # cwd is the workspace, same as pi
 myos                # interactive TUI
 ```
 
-Node ≥ 24 only. It defaults to `deepseek-flash`; if a key is missing, startup tells you which one.
+Node ≥ 24 only. The default `weak` tier is `meta/muse-ember-1.1:free` (OpenRouter free tier) and `strong` is `gpt-6.3-astra`; if a key is missing, startup tells you which one.
 
 ```bash
 myos --plain        # long-lived REPL without TUI (pipes, remote, debugging)
@@ -65,15 +65,15 @@ myos feedback       # review recorded judgements
 ```yaml
 tiers:
   weak:
-    provider: deepseek
-    model: deepseek-flash
+    provider: openrouter
+    model: meta/muse-ember-1.1:free
     thinking: max          # default thinking level for new sessions
   strong:
     provider: nexus-codex
-    model: gpt-6.2-sol
-    baseUrl: https://…/codex
-    contextWindow: 272000  # above this the relay bills 2×
-    thinking: high
+    model: gpt-6.3-astra
+    baseUrl: https://…/codex_pro
+    contextWindow: 272000  # above this the relay bills at the higher tier (astra tiers like sol)
+    thinking: low
 ```
 
 Keys never enter the repo: MYOS reads the env var named by `apiKeyEnv`, then `~/.pi/agent/auth.json`.

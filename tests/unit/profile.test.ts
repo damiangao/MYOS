@@ -10,10 +10,10 @@ const base = (): Profile => YAML.parse(readFileSync(new URL('../../profiles/defa
 test('默认 profile 通过校验', () => {
   const p = base();
   assert.deepEqual(validateProfile(p), []);
-  assert.equal(resolveTier(p, 'strong').model, 'gpt-6.2-sol');
+  assert.equal(resolveTier(p, 'strong').model, 'gpt-6.3-astra');
   assert.equal(p.judge.model, 'grok-4.7');
   assert.equal(p.judge_calibrate?.model, 'claude-opus-5-5');
-  assert.equal(resolveTier(p, 'weak').provider, 'deepseek');
+  assert.equal(resolveTier(p, 'weak').provider, 'openrouter');
 });
 
 test('judge 与 strong 同族时拒绝', () => {
@@ -26,7 +26,8 @@ test('judge 与 strong 同族时拒绝', () => {
 
 test('weak 与 strong 同族时给出提示', () => {
   const p = base();
-  p.tiers.strong = { provider: 'deepseek', model: 'deepseek-v4-pro' };
+  // weak as a gpt model shares a family with strong (astra)
+  p.tiers.weak = { provider: 'nexus-codex', model: 'gpt-6.2-sol' };
   const problems = validateProfile(p);
   assert.ok(problems.some((x) => x.code === 'tier-gap'), JSON.stringify(problems));
 });

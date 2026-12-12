@@ -1,8 +1,8 @@
 # 设备/预算相关的模型映射。recipe 里只写 tier，不写模型（spec/recipe-format.md §4）。
 #
-# 角色约定（2026-12-08）：
-#   计划 / 判断类节点 → strong（sol 6.2）
-#   干活类节点       → weak（flash）
+# 角色约定（2026-12-08；weak 2026-12-12 改，strong 2026-12-12 改）：
+#   计划 / 判断类节点 → strong（gpt-6.3-astra，272K 封顶）
+#   干活类节点       → weak（muse-ember-1.1:free via openrouter）
 #   打分             → judge（opus 5.5，三族里最强，且与另两族不同族）
 profile: 1
 id: default
@@ -10,17 +10,17 @@ device: mac-m4
 
 tiers:
   weak:
-    provider: deepseek
-    model: deepseek-flash
-    thinking: max          # 实测 deepseek-flash 支持 off/low/high/max；默认拉满
+    provider: openrouter
+    model: meta/muse-ember-1.1:free
+    thinking: max          # catalog maps max→max; 经 pi 实测可接受。免费档，上游为 Google
   strong:
     provider: nexus-codex
-    model: gpt-6.2-sol
+    model: gpt-6.3-astra
     protocol: openai
-    baseUrl: https://nexusacc.itssx.com/api/codex/codex
+    baseUrl: https://nexusacc.itssx.com/api/codex/codex_pro
     apiKeyEnv: MYOS_NEXUS_KEY
-    contextWindow: 272000    # 超过 272K 中转按 2 倍计价（pro 档 922K 只用来防截断，不拿来省钱）
-    thinking: high           # 计划类任务不需要 max；max 单次成本更高
+    contextWindow: 272000    # 与 sol 同分档：超过 272K 按高档计价，必须卡在档内（用户确认 astra 同为 272K 分档）
+    thinking: low            # astra low 已实测与 sol low 同等正确（fix/review 两题），比 sol high 更快更省
   local: null                          # 暂无本地端点；装了 Ollama 再填
 
 judge:
@@ -48,7 +48,7 @@ models:
     protocol: anthropic
     baseUrl: https://nexusacc.itssx.com/api/claude_code/mixed_cc_pro_max
     apiKeyEnv: MYOS_NEXUS_KEY
-  # sol / flash 就是 strong / weak 档本身，不再重复声明：
+  # sol / muse-ember 就是 strong / weak 档本身，不再重复声明：
   # 同一 provider 被声明两次时，后注册的会覆盖前一个的元数据（实测 contextWindow 被盖回 200000）
 
 # 为什么 judge 必须换族：judge 偏爱自己的输出。若 judge 与某档同族，
