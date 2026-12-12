@@ -10,15 +10,16 @@ const base = (): Profile => YAML.parse(readFileSync(new URL('../../profiles/defa
 test('默认 profile 通过校验', () => {
   const p = base();
   const problems = validateProfile(p);
-  // The user chose Astra as judge, so same-family and tier-gap checks are warnings only.
-  assert.equal(problems.length, 3);
+  // The user chose Astra as judge, so same-family checks are warnings only.
+  assert.equal(problems.length, 1);
   assert.ok(problems.every((x) => x.severity === 'warn'));
-  assert.deepEqual(problems.map((x) => x.code), ['judge-family', 'judge-family', 'tier-gap']);
+  assert.deepEqual(problems.map((x) => x.code), ['judge-family']);
   assert.equal(resolveTier(p, 'strong').model, 'gpt-6.3-astra');
   assert.equal(p.judge.model, 'gpt-6.3-astra');
   assert.equal(p.judge.thinking, 'low');
   assert.equal(p.judge_calibrate?.model, 'claude-opus-5-5');
-  assert.equal(resolveTier(p, 'weak').provider, 'nexus-codex');
+  assert.equal(resolveTier(p, 'weak').provider, 'openrouter');
+  assert.equal(resolveTier(p, 'weak').model, 'meta/muse-ember:floor');
 });
 
 test('judge 与 strong 同族时警告', () => {

@@ -94,7 +94,7 @@ export function krippendorffAlpha(trials: Record<string, string>[]): number {
 }
 
 export function alphaVerdict(alpha: number, flip: number): 'good' | 'weak' | 'unusable' {
-  if (Number.isNaN(alpha)) return flip > 0 ? 'weak' : 'good';
+  if (Number.isNaN(alpha)) return 'unusable';
   if (alpha >= 0.667 && flip <= 0.2) return 'good';   // Krippendorff's common floor is 0.667
   if (alpha >= 0.5) return 'weak';
   return 'unusable';

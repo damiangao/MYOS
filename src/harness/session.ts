@@ -222,7 +222,6 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
   let pendingExport: Promise<unknown> | null = null;
   /** Usage of the latest response, used to compute context fill */
   let lastUsage: any;
-  let cumulativeCost = 0;
   let otelWarned = false;
   /** Run id of the turn in flight: the parent id delegation events point at */
   let currentRunId: string | undefined;
@@ -263,11 +262,63 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       const emit = (e: { type: Event['type']; node_id?: string; payload: Record<string, unknown> }) =>
         events.push(store.append({ ...e, run_id, correlation_id }));
 
+      // Cancellation is wired before recall so Ctrl-C during recall cannot submit a new turn.
+      let aborted = false;
+      let timedOut = false;
+      const turnAbort = new AbortController();
+      currentAbort = turnAbort.signal;
+      const onAbort = () => { aborted = true; turnAbort.abort(); void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
+      const timeoutMs = opts.timeoutMs ?? 180_000;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        turnAbort.abort();
+        void conv.abort(BACKGROUND_CONTEXT).catch(() => {});
+      }, timeoutMs);
+      if (opts.signal) {
+        if (opts.signal.aborted) onAbort();
+        else opts.signal.addEventListener('abort', onAbort, { once: true });
+      }
+
       currentRunId = run_id;
       const usageBefore = await conversationUsage(harness, conv.id);
       const recall = opts.memory ? await opts.memory.recall(input) : null;
       const prefix = recall ? renderRecall(recall) : '';
       const { model = o.model, thinkingLevel } = await conv.agent(BACKGROUND_CONTEXT);
+      // Cancelled or timed out before submission: do not send the prompt or leave an answer.
+      if (aborted || timedOut) {
+        const status: AskResult['status'] = timedOut ? 'timeout' : 'aborted';
+        emit({
+          type: 'run.started',
+          payload: {
+            via: 'session', session: id, driver: 'myos-harness', cwd: o.cwd,
+            model: `${model.provider}/${model.modelId}`, thinking_level: thinkingLevel, extensions: extensionNames,
+            context_file: ctxFile?.path,
+            trust: { granted: trust.granted, source: trust.source, has_protected: trust.hasProtected },
+            external_extensions: external, external_extension_errors: externalErrors,
+            state_file: state ? { path: state.path, lines: state.lines, over_limit: state.overLimit } : null,
+            memory: recall
+              ? { on: true, provider: opts.memory?.name, entries: recall.entries.length, chars: recall.chars, truncated: recall.truncated, uris: recall.entries.map((e) => e.uri) }
+              : { on: false },
+          },
+        });
+        emit({ type: 'node.failed', node_id: 'turn-1', payload: { reason: timedOut ? 'timeout' : 'aborted_by_user', ...(timedOut ? { timeout_ms: timeoutMs } : {}) } });
+        clearTimeout(timer);
+        opts.signal?.removeEventListener('abort', onAbort);
+        const total = await conversationUsage(harness, conv.id);
+        const usage = total && {
+          input: total.input - (usageBefore?.input ?? 0),
+          output: total.output - (usageBefore?.output ?? 0),
+          cacheRead: total.cacheRead - (usageBefore?.cacheRead ?? 0),
+          cacheWrite: total.cacheWrite - (usageBefore?.cacheWrite ?? 0),
+          totalTokens: total.totalTokens - (usageBefore?.totalTokens ?? 0),
+          cost: { total: total.cost.total - (usageBefore?.cost.total ?? 0) },
+        };
+        emit({ type: 'run.finished', payload: { status, driver: 'myos-harness', usage: usage ?? null } });
+        currentRunId = undefined;
+        currentAbort = undefined;
+        delegateUsed.delete(run_id);
+        return { run_id, status, answer: '', events, usage };
+      }
 
       emit({
         type: 'run.started',
@@ -293,24 +344,6 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
         },
       });
       emit({ type: 'node.started', node_id: 'turn-1', payload: { step: 1 } });
-
-      let aborted = false;
-      let timedOut = false;
-      // One controller for the whole turn: children listen to it, so Ctrl-C stops them too
-      const turnAbort = new AbortController();
-      currentAbort = turnAbort.signal;
-      const onAbort = () => { aborted = true; turnAbort.abort(); void conv.abort(BACKGROUND_CONTEXT).catch(() => {}); };
-      // An agent without a timeout "thinks forever": users cannot tell slow from stuck from dead
-      const timeoutMs = opts.timeoutMs ?? 180_000;
-      const timer = setTimeout(() => {
-        timedOut = true;
-        turnAbort.abort();
-        void conv.abort(BACKGROUND_CONTEXT).catch(() => {});
-      }, timeoutMs);
-      if (opts.signal) {
-        if (opts.signal.aborted) onAbort();
-        else opts.signal.addEventListener('abort', onAbort, { once: true });
-      }
 
       const onProgress = (p: Progress) => {
         if (p.kind === 'compacted') emit({ type: 'context.compacted', payload: { trigger: p.trigger, blocking: p.blocking, attempt: p.attempt } });
@@ -372,7 +405,6 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
               : undefined;
             const cost = active && last.usage ? calculateCost(active, last.usage) : undefined;
             if (last.usage) lastUsage = last.usage;
-            if (cost) cumulativeCost += cost.total;
             emit({
               type: 'node.succeeded',
               node_id: 'turn-1',
@@ -399,6 +431,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       }
 
       clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
       if (stopWatch) await stopWatch();
 
       // Tool calls: the watch only sees "tool rounds in flight"; fast tools (grep/find/ls) finish between commits.
@@ -574,7 +607,7 @@ export async function openSession(o: OpenSessionOptions): Promise<HarnessSession
       cost = sum?.cost?.total ?? 0;
       const last = lastUsage ?? {};
       return {
-        input, output, cacheRead, cacheWrite, cost: cumulativeCost || cost,
+        input, output, cacheRead, cacheWrite, cost,
         contextTokens: (last.input ?? 0) + (last.cacheRead ?? 0) + (last.output ?? 0),
         contextWindow: active?.contextWindow ?? 0,
         autoCompact: true,

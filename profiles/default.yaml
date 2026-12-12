@@ -1,8 +1,8 @@
 # 设备/预算相关的模型映射。recipe 里只写 tier，不写模型（spec/recipe-format.md §4）。
 #
-# 角色约定（2026-12-08；weak 2026-12-12 改回 sol low）：
+# 角色约定（2026-12-12；weak 改为 Muse Ember 1.1 low）：
 #   计划 / 判断类节点 → strong（gpt-6.3-astra，272K 封顶）
-#   干活类节点       → weak（gpt-6.2-sol low，同上游 codex_pro）
+#   干活类节点       → weak（meta/muse-ember:floor，OpenRouter 付费 1.1）
 #   打分             → judge（gpt-6.3-astra low；用户 2026-12-12 明确改用，接受同族自偏置）
 profile: 1
 id: default
@@ -10,13 +10,12 @@ device: mac-m4
 
 tiers:
   weak:
-    provider: nexus-codex
-    model: gpt-6.2-sol
+    provider: openrouter
+    model: meta/muse-ember:floor
     protocol: openai
-    baseUrl: https://nexusacc.itssx.com/api/codex/codex_pro
-    apiKeyEnv: MYOS_NEXUS_KEY
-    contextWindow: 272000
-    thinking: low          # 同上游同档位对照：sol low 与 astra low 正确率相当，sol 略快（4.7s vs 6.4s）
+    baseUrl: https://openrouter.ai/api/v1
+    contextWindow: 1048576
+    thinking: low          # Muse Ember 1.1 付费 floor 路由，低档做日常默认
   strong:
     provider: nexus-codex
     model: gpt-6.3-astra
@@ -64,8 +63,7 @@ models:
     baseUrl: https://openrouter.ai/api/v1
     contextWindow: 1048576
     thinking: low
-  # sol / astra 就是 weak / strong 档本身，不再重复声明：
-  # 同一 provider 被声明两次时，后注册的会覆盖前一个的元数据（实测 contextWindow 被盖回 200000）
+  # astra 就是 strong 档本身，不再重复声明；weak 与 muse 是同一模型，注册时按 model id 去重。
 
 # 为什么 judge 必须换族：judge 偏爱自己的输出。若 judge 与某档同族，
 # 「强档分高」可能只是自我偏好。这条由 src/harness/profile.ts 机械检查。

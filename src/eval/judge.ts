@@ -88,6 +88,13 @@ export async function judge(
     const raw = Array.isArray(r.content)
       ? r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')
       : String(r.content ?? '');
+    if ((r as any).stopReason === 'error' || (r as any).errorMessage) {
+      return {
+        verdicts: {}, dropped: 0, raw, ok: false,
+        error: String((r as any).errorMessage ?? 'judge 模型调用失败'),
+        tokens: r?.usage?.totalTokens ?? 0,
+      };
+    }
     const out = parseJudgeOutput(raw, rubric, allowed);
     return { ...out, raw, tokens: r?.usage?.totalTokens ?? 0 };
   } catch (e) {

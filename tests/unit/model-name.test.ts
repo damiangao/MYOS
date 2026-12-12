@@ -10,7 +10,7 @@ const p = YAML.parse(readFileSync(new URL('../../profiles/default.yaml', import.
 test('档位名', () => {
   const r = resolveModelName(p, 'weak')!;
   assert.equal(r.kind, 'tier');
-  assert.equal(r.ref.model, 'gpt-6.2-sol');
+  assert.equal(r.ref.model, 'meta/muse-ember:floor');
 });
 
 test('命名模型（opus 可直接选）', () => {

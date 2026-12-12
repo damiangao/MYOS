@@ -20,6 +20,7 @@ export interface AlphaReport {
   cases: number;
   droppedTotal: number;
   tokensTotal: number;
+  failed: number;
 }
 
 export async function measureAlpha(
@@ -33,15 +34,20 @@ export async function measureAlpha(
   const raters: Record<string, string>[] = Array.from({ length: trials }, () => ({}));
   let droppedTotal = 0;
   let tokensTotal = 0;
+  let failed = 0;
+  let missingVerdicts = 0;
 
   for (const c of cases) {
     for (let r = 0; r < trials; r++) {
       const out = await judge(models, judgeRef, rubric, c.artifacts);
       droppedTotal += out.dropped;
       tokensTotal += out.tokens ?? 0;
+      if (!out.ok) { failed += 1; continue; }
       for (const item of rubric.items) {
-        const v = out.verdicts[item.id]?.value ?? 'unknown';
-        raters[r][`${c.id}.${item.id}`] = v;
+        const verdict = out.verdicts[item.id];
+        // A failed or missing verdict is not an `unknown` rating.
+        if (!verdict) { missingVerdicts += 1; continue; }
+        raters[r][`${c.id}.${item.id}`] = verdict.value;
       }
     }
   }
@@ -49,5 +55,8 @@ export async function measureAlpha(
   const unitIds = rubric.items.flatMap((it) => cases.map((c) => `${c.id}.${it.id}`));
   const alpha = krippendorffAlpha(raters);
   const flip = flipRate(raters, unitIds);
-  return { alpha, flip, verdict: alphaVerdict(alpha, flip.flipRate), trials, cases: cases.length, droppedTotal, tokensTotal };
+  const verdict = failed > 0 || missingVerdicts > 0
+    ? 'unusable'
+    : alphaVerdict(alpha, flip.flipRate);
+  return { alpha, flip, verdict, trials, cases: cases.length, droppedTotal, tokensTotal, failed };
 }

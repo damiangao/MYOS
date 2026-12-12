@@ -146,11 +146,12 @@ export function buildModels(profile: Profile): Models {
       continue;
     }
     const anthropic = ref.protocol === 'anthropic';
+    const uniqueModels = [...new Map(group.map((r) => [r.model, relayModel(r)])).values()];
     const provider = createProvider({
       id,
       name: id,
       auth: { apiKey: envApiKeyAuth(`${id} key`, [ref.apiKeyEnv ?? `${id.toUpperCase()}_API_KEY`]) },
-      models: group.map(relayModel),
+      models: uniqueModels,
       api: (anthropic
         ? { 'anthropic-messages': anthropicApi }
         : { 'openai-completions': openaiApi }) as any,
