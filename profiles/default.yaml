@@ -52,6 +52,16 @@ models:
     protocol: anthropic
     baseUrl: https://nexusacc.itssx.com/api/claude_code/mixed_cc_pro_max
     apiKeyEnv: MYOS_NEXUS_KEY
+  # OpenRouter paid Muse Ember, cheapest provider (`:floor` = route by price).
+  # Needs a JP/US egress: an HK exit is rejected upstream as out of region.
+  # Not in the pi-ai catalog under this id, so the footer shows $0 cost; price is $0.1/M in, $0.5/M out.
+  muse:
+    provider: openrouter
+    model: meta/muse-ember:floor
+    protocol: openai
+    baseUrl: https://openrouter.ai/api/v1
+    contextWindow: 1048576
+    thinking: low
   # sol / astra 就是 weak / strong 档本身，不再重复声明：
   # 同一 provider 被声明两次时，后注册的会覆盖前一个的元数据（实测 contextWindow 被盖回 200000）
 
