@@ -14,6 +14,8 @@ export interface ModelRef {
   apiKeyEnv?: string;
   /** Context ceiling (above it pi-ai's tiered pricing doubles); defaults to relayModel's value */
   contextWindow?: number;
+  /** Extra body fields merged into every request (e.g. OpenRouter `provider` routing); OpenAI-compatible only */
+  samplingParams?: Record<string, unknown>;
   /** Default thinking level for new sessions; defaults to off. Existing sessions keep their own */
   thinking?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 }

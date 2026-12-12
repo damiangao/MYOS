@@ -75,6 +75,8 @@ function relayModel(ref: ModelRef) {
     baseUrl: ref.baseUrl,
     // A context window declared in the profile wins (e.g. narrowed to a pricing boundary)
     ...(ref.contextWindow ? { contextWindow: ref.contextWindow } : {}),
+    // Passed to pi-ai, which merges these into the request body (OpenRouter provider routing)
+    ...(ref.samplingParams ? { samplingParams: ref.samplingParams } : {}),
   } as any;
 }
 
@@ -112,7 +114,7 @@ export function buildModels(profile: Profile): Models {
   const refs0 = allRefs(profile);
   const keys = new Map<string, string>();
   for (const r of refs0) {
-    if (r.baseUrl) continue; // direct relays use their own auth
+    // Relays too: their auth resolves a stored credential before env vars, so a key in auth.json works without exporting it
     const k = readKey(r);
     if (k) keys.set(r.provider, k);
   }

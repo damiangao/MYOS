@@ -12,7 +12,14 @@ tiers:
   weak:
     provider: openrouter
     model: meta/muse-ember-1.1:free
+    protocol: openai
+    baseUrl: https://openrouter.ai/api/v1   # explicit baseUrl: route through MYOS's relay path so samplingParams (provider routing) applies
     thinking: max          # catalog maps max→max; 经 pi 实测可接受。免费档，上游为 Google
+    # 该模型只有 Google / Meta 两家上游；Google 共享池频繁 429，Meta 走 JP 节点 3/3 稳定
+    samplingParams:
+      provider:
+        order: [Meta]
+        allow_fallbacks: false
   strong:
     provider: nexus-codex
     model: gpt-6.3-astra
